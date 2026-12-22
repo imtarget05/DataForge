@@ -31,4 +31,12 @@ docker build --network=none -t dataforge-forecast:local-508c3188 infra/forecast
 DATAFORGE_TEST_LOCAL_IMAGE=dataforge-forecast:local-508c3188 MLFLOW_DISABLE_AGENT_HINT=1 .venv/bin/python -m scripts.e2e_forecast_rollback
 ```
 
-**Kubernetes acceptance NOT_RUN.** Cluster admission, scheduling, rolling updates, receiver delivery, cluster rollback and capacity remain unverified.
+**DATA-24-T passed on disposable kind, 2026-12-22.** [Actions run 51068845386](https://github.com/imtarget05/DataForge/actions/runs/51068845386) at public commit 4f45d23 completed in 3m10s. The trace showed versions 1 → 2 → 2 during failed promotion → 1. The first and restored MLflow run ID was `4a9133c3177b489396e059252c292c84`. The v2 run ID remained `806a861c5dac4b64aab04c4b5e59cd62` during rejection. GitHub received the forecast_release_rejected annotation and the runner deleted the kind node. Resource configuration was 25m/32Mi requested and 250m/96Mi limited per pod. No load saturation was attempted.
+
+## Disposable GitHub Actions drill
+
+Run `gh workflow run forecast-kind.yml --ref main -R imtarget05/DataForge` for a manual drill on a standard Ubuntu runner. The workflow has read-only repository permissions. It creates a fresh kind cluster, builds an unpushed image tagged with the commit SHA and provisions a synthetic forecast model through the MLflow rollback test. Only a loopback port forward reaches the ClusterIP service. A short-lived token is supplied to a Kubernetes Secret over stdin. The runner deletes the cluster on exit.
+
+The drill compares predictions with the two approved in-process versions. For each check, it verifies both ready endpoints, HTTP health and readiness, an unauthenticated 401, prediction equality and the request ID in pod logs. It changes the expected digest, checks for a rejection event plus HTTP 503 on the new pod and emits a GitHub Actions warning. The two prior endpoints must remain ready and serve the second approved version. Finally, the script rolls back to the first deployment revision and checks the original output and model identity again.
+
+This exercises an isolated disposable cluster. Sampling ready endpoints at each checkpoint does not quantify transient downtime, capacity or production RTO. A GitHub annotation only verifies the configured Actions warning path. Production alert forwarding is separate.

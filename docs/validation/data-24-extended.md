@@ -32,13 +32,13 @@ does not mean deploying Mage itself on Kubernetes. See
   Kubernetes admission, scheduling or rollout behavior. See
   `data-24-serving.md` for the recorded command and caveats.
 
-## Kubernetes acceptance remains NOT_RUN
+## Kubernetes acceptance on a disposable cluster
 
-- No Kubernetes admission, scheduling, rollout, in-cluster service reachability,
-  Secret provisioning, cluster model update/rollback, alert delivery or cluster
-  capacity measurement has been performed in the current evidence set. The
-  Docker image build and container behavior are now recorded as local evidence.
-- Static resources and probes do not prove the cluster enforces them or that
-  previous ready replicas remain available during a failed rollout.
-- Do not infer production availability, RTO/RPO or alerting from render/unit
-  tests or the separate-process local HTTP check.
+[Hosted kind drill](https://github.com/imtarget05/DataForge/actions/runs/51068845386)
+passed on public commit 4f45d23. Two approved versions served matching predictions.
+An invalid digest caused a 503 readiness failure and a GitHub warning. Two
+endpoints remained ready at the rejection checkpoint. Revision 1 was restored
+with the original model run ID. The runner removed the cluster. See
+[data-24-serving.md](data-24-serving.md) for the procedure and limits.
+Port forwarding does not prove cross-pod DNS access. Production paging, sustained
+capacity, uptime and recovery targets remain unverified.

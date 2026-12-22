@@ -13,6 +13,15 @@ from scripts.export_forecast_release import export_release
 def check_release(manifest, payload, expected):
     path = manifest.parent / f"release-{expected['model_version']}.json"
     digest = export_release(manifest, path)
+    if os.getenv('DATAFORGE_KIND_DRILL') == '1':
+        from scripts.check_forecast_kind import drill
+        record = manifest.parent / 'drill-first.json'
+        if expected['model_version'] == 1:
+            record.write_text(json.dumps([path.read_text(), digest, payload, expected]))
+        else:
+            raw, first_digest, first_payload, first_expected = json.loads(record.read_text())
+            drill([(raw.encode(), first_digest, first_payload, first_expected),
+                   (path.read_bytes(), digest, payload, expected)])
     if image := os.getenv('DATAFORGE_TEST_LOCAL_IMAGE'):
         from scripts.check_forecast_container import check_container
         check_container(image, path, digest, payload, expected)

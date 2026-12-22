@@ -1,0 +1,26 @@
+name: cdc_revenue_mart
+type: python
+uuid: cdc_revenue_mart
+blocks:
+- name: load_canonical_cdc
+  uuid: load_canonical_cdc
+  type: data_loader
+  upstream_blocks: []
+  downstream_blocks: [deduplicate_cdc_booking_state]
+  status: not_executed
+  all_upstream_blocks_executed: true
+- name: deduplicate_cdc_booking_state
+  uuid: deduplicate_cdc_booking_state
+  type: transformer
+  upstream_blocks: [load_canonical_cdc]
+  downstream_blocks: [export_cdc_revenue_mart]
+  status: not_executed
+  all_upstream_blocks_executed: true
+- name: export_cdc_revenue_mart
+  uuid: export_cdc_revenue_mart
+  type: data_exporter
+  upstream_blocks: [deduplicate_cdc_booking_state]
+  downstream_blocks: []
+  status: not_executed
+  all_upstream_blocks_executed: true
+widgets: []

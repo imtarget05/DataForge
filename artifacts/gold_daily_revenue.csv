@@ -1,0 +1,3 @@
+event_date,currency_code,revenue_cents,paid_bookings,cancelled_bookings,source_events
+2026-12-19,EUR,490000,1,0,1
+2026-12-19,USD,1090000,3,1,4

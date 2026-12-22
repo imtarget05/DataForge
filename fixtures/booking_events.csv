@@ -1,0 +1,10 @@
+event_id,booking_id,event_type,amount_cents,currency_code,event_time
+be-001,bk-001,booking.paid.v1,250000,USD,2026-12-19T09:00:00Z
+be-002,bk-002,booking.paid.v1,350000,USD,2026-12-19T09:10:00Z
+be-002,bk-002,booking.paid.v1,350000,USD,2026-12-19T09:10:00Z
+be-003,bk-003,booking.cancelled.v1,120000,USD,2026-12-19T09:20:00Z
+be-004,bk-004,booking.paid.v1,490000,USD,2026-12-19T10:05:00Z
+be-005,bk-005,booking.paid.v1,490000,EUR,2026-12-19T10:07:00Z
+be-invalid-currency,bk-invalid-currency,booking.paid.v1,20000,XXX,2026-12-19T10:10:00Z
+,bk-missing-event-id,booking.paid.v1,30000,USD,2026-12-19T10:15:00Z
+be-invalid-amount,bk-invalid-amount,booking.paid.v1,not-an-integer,USD,2026-12-19T10:20:00Z

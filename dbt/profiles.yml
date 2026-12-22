@@ -1,0 +1,14 @@
+# https://docs.getdbt.com/docs/core/connect-data-platform/profiles.yml
+
+dataforge:
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('DATAFORGE_DB_HOST', '127.0.0.1') }}"
+      port: "{{ env_var('DATAFORGE_DB_PORT', '55433') | int }}"
+      user: "{{ env_var('DATAFORGE_DB_USER') }}"
+      password: "{{ env_var('DATAFORGE_DB_PASSWORD') }}"
+      dbname: "{{ env_var('DATAFORGE_DB_NAME', 'dataforge_warehouse') }}"
+      schema: "{{ env_var('DATAFORGE_DB_SCHEMA', 'dbt_contracts') }}"
+      threads: 4
+  target: dev

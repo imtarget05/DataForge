@@ -1,0 +1,129 @@
+---
+version: 2
+
+sources:
+  - name: warehouse
+    schema: public
+    meta:
+      owner: data-platform
+      classification: internal
+      retention: 90d
+    tables:
+      - name: fact_booking_state
+        meta:
+          owner: data-platform
+          classification: internal
+          retention: 90d
+          grain: booking_id
+        columns:
+          - name: booking_id
+            tests: [not_null, unique]
+          - name: date_key
+            tests:
+              - not_null
+              - relationships:
+                  to: source('warehouse', 'dim_date')
+                  field: date_key
+          - name: booking_status
+            tests:
+              - not_null
+              - accepted_values:
+                  values: ['paid', 'cancelled']
+          - name: amount_cents
+            tests: [not_null]
+          - name: source_events
+            tests: [not_null]
+          - name: currency_code
+            tests:
+              - not_null
+              - accepted_values:
+                  values: ['USD', 'EUR']
+      - name: dim_date
+        meta:
+          owner: data-platform
+          classification: internal
+          retention: 90d
+        columns:
+          - name: date_key
+            tests: [not_null, unique]
+      - name: gold_daily_revenue
+        meta:
+          owner: finance-analytics
+          classification: internal
+          retention: 90d
+          grain: event_date,currency_code
+        columns:
+          - name: event_date
+            tests:
+              - not_null
+              - relationships:
+                  to: source('warehouse', 'dim_date')
+                  field: date_key
+          - name: currency_code
+            tests:
+              - not_null
+              - accepted_values:
+                  values: ['USD', 'EUR']
+          - name: revenue_cents
+            tests: [not_null]
+          - name: paid_bookings
+            tests: [not_null]
+          - name: cancelled_bookings
+            tests: [not_null]
+          - name: source_events
+            tests: [not_null]
+      - name: cdc_fact_booking_state
+        meta:
+          owner: data-platform
+          classification: internal
+          retention: 90d
+          grain: booking_id
+        columns:
+          - name: booking_id
+            tests: [not_null, unique]
+          - name: date_key
+            tests:
+              - not_null
+              - relationships:
+                  to: source('warehouse', 'dim_date')
+                  field: date_key
+          - name: booking_status
+            tests:
+              - not_null
+              - accepted_values:
+                  values: ['paid', 'cancelled']
+          - name: amount_cents
+            tests: [not_null]
+          - name: source_events
+            tests: [not_null]
+          - name: currency_code
+            tests:
+              - not_null
+              - accepted_values:
+                  values: ['USD', 'EUR']
+      - name: cdc_gold_daily_revenue
+        meta:
+          owner: finance-analytics
+          classification: internal
+          retention: 90d
+          grain: event_date,currency_code
+        columns:
+          - name: event_date
+            tests:
+              - not_null
+              - relationships:
+                  to: source('warehouse', 'dim_date')
+                  field: date_key
+          - name: currency_code
+            tests:
+              - not_null
+              - accepted_values:
+                  values: ['USD', 'EUR']
+          - name: revenue_cents
+            tests: [not_null]
+          - name: paid_bookings
+            tests: [not_null]
+          - name: cancelled_bookings
+            tests: [not_null]
+          - name: source_events
+            tests: [not_null]

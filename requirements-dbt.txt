@@ -1,0 +1,2 @@
+dbt-postgres==1.9.0
+sqlglot==28.10.1

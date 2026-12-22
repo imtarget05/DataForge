@@ -1,0 +1,7 @@
+mage-ai==0.9.81
+psycopg2-binary==2.9.10
+kafka-python==3.0.13
+mlflow-skinny==3.18.2
+fastapi==0.115.12
+pydantic==2.9.2
+uvicorn==0.34.2

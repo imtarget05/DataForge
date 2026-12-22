@@ -1,0 +1,65 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: forecast
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  minReadySeconds: 5
+  progressDeadlineSeconds: 120
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: {app: forecast}
+  template:
+    metadata:
+      labels: {app: forecast}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: inference
+          image: dataforge-forecast:local
+          imagePullPolicy: Never
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          ports: [{name: http, containerPort: 8080}]
+          env:
+            - {name: BIND_HOST, value: "0.0.0.0"}
+            - {name: MODEL_FILE, value: /release/model.json}
+            - name: PREDICT_TOKEN
+              valueFrom:
+                secretKeyRef: {name: forecast-auth, key: token}
+          envFrom:
+            - configMapRef: {name: forecast-identity}
+          volumeMounts:
+            - {name: model, mountPath: /release, readOnly: true}
+          resources:
+            requests: {cpu: 25m, memory: 32Mi}
+            limits: {cpu: 250m, memory: 96Mi}
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 3
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+      volumes:
+        - name: model
+          configMap: {name: forecast-bundle}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: forecast
+spec:
+  type: ClusterIP
+  selector: {app: forecast}
+  ports:
+    - {port: 8080, targetPort: http}

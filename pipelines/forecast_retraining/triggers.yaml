@@ -1,0 +1,16 @@
+triggers:
+- description: null
+  envs: []
+  last_enabled_at: 2026-12-21 05:37:34.291586+00:00
+  name: weekly-drift-gated-forecast-retraining
+  pipeline_uuid: forecast_retraining
+  schedule_interval: 0 3 * * 1
+  schedule_type: time
+  settings:
+    create_initial_pipeline_run: false
+    skip_if_previous_running: true
+  sla: null
+  start_time: 2026-12-21 00:00:00
+  status: active
+  token: null
+  variables: {}

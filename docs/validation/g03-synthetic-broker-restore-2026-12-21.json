@@ -1,0 +1,56 @@
+{
+  "gate": "G03 synthetic Kafka broker snapshot and restore",
+  "run_id": "311fbf23f3d6",
+  "completed_date_utc": "2026-12-21",
+  "result": "PASS",
+  "environment": {
+    "image_local": true,
+    "memory_limit_mib": 512,
+    "dedicated_bridge_network": true,
+    "network_egress_nat_disabled": true,
+    "network_isolated_from_source": true,
+    "source_broker_running_and_healthy_after_run": true,
+    "source_records_read": 0,
+    "source_volume_mounted": false,
+    "source_network_attached": false,
+    "source_cluster_mutated": false,
+    "connector_config_read": false
+  },
+  "verification": {
+    "kraft_quorum_restored": true,
+    "topic_metadata_restored": true,
+    "synthetic_volume_snapshot_copied": true,
+    "synthetic_records_restored": true,
+    "fixture_record_count": 10,
+    "record_sha256_matches": true,
+    "consumer_group_offset_restored": true,
+    "consumer_group_offset": 10,
+    "cleanup_identity_ok": true,
+    "seed_broker_removed_before_restore": true,
+    "cleanup_removed_run_owned_containers": [
+      "dataforge-g03-copy-311fbf23f3d6",
+      "dataforge-g03-broker-restore-311fbf23f3d6"
+    ],
+    "cleanup_removed_run_owned_volumes": [
+      "dataforge-g03-seed-data-311fbf23f3d6",
+      "dataforge-g03-snapshot-311fbf23f3d6"
+    ],
+    "cleanup_removed_run_owned_network": true,
+    "post_run_temp_resources_remaining": false
+  },
+  "resource_observations": {
+    "docker_free_memory_mib_at_start": 1323.4,
+    "host_pressure_free_percent_at_start": 64.0,
+    "host_pressure_free_percent_minimum": 55.0,
+    "host_swap_free_mib_at_start": 1064.7,
+    "host_swap_free_mib_minimum": 1080.7,
+    "rehearsal_broker_max_memory_mib": 395.6,
+    "source_broker_max_cpu_percent": 66.5
+  },
+  "limitations": {
+    "source_restore_proven": false,
+    "connect_internal_topics_restored": false,
+    "production_rto_rpo_proven": false,
+    "full_stack_acceptance_proven": false
+  }
+}

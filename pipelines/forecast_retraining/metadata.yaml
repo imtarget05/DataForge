@@ -1,0 +1,19 @@
+name: forecast_retraining
+type: python
+uuid: forecast_retraining
+blocks:
+- name: load_retraining_history
+  uuid: load_retraining_history
+  type: data_loader
+  upstream_blocks: []
+  downstream_blocks: [run_candidate_retraining]
+  status: not_executed
+  all_upstream_blocks_executed: true
+- name: run_candidate_retraining
+  uuid: run_candidate_retraining
+  type: data_exporter
+  upstream_blocks: [load_retraining_history]
+  downstream_blocks: []
+  status: not_executed
+  all_upstream_blocks_executed: true
+widgets: []

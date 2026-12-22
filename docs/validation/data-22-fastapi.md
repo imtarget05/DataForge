@@ -1,0 +1,17 @@
+# DATA-22 — partial validation
+
+Run from the DataForge root with the project Python 3.12 environment and httpx 0.29.0 for TestClient. Set DATAFORGE_DATABASE_URL, DATAFORGE_ANALYTICS_TOKEN and DATAFORGE_ANALYTICS_TENANT for a single tenant with its own isolated warehouse. Use a different warehouse and token for each deployment. The optional tenant filter checks the configured name. Shared tables containing multiple tenants are unsupported.
+
+    .venv/bin/python -m uvicorn analytics_api:app --host 127.0.0.1 --port 6791
+    .venv/bin/python -m unittest discover -s tests
+    .venv/bin/python -m scripts.e2e_gold_fastapi
+
+The suite exited 0 with 348 tests in the active checkout. The isolated database check exited 0 with pages of 2, 2 and 1 and exact amounts 100 through 104. It requires the local dataforge-postgres-1 sandbox mapped to 55433 and creates and removes a random schema. A separate direct comparison matched the current public Gold table for USD and EUR, one row each. Tests used ASGI TestClient. Browser validation, deployed isolation and persisted request outcomes remain open.
+
+## Follow-up on the changing local checkout
+
+- NODE_PATH=../portfolio-site/node_modules .venv/bin/python -m scripts.e2e_gold_browser exited 0. Local Chrome used the authenticated dashboard via loopback Uvicorn. USD and EUR each matched one PostgreSQL row by date, currency and amount.
+- .venv/bin/python -m scripts.e2e_gold_fastapi exited 0. An exclusive lock on the isolated fixture caused HTTP 503 at a configured SQL timeout of 150 ms. Release restored HTTP 200. A different tenant returned 403. A separate SQLite connection matched all three request IDs and statuses. The outcome table retains the last 10,000 records in DATAFORGE_MONITORING_DB. Put this file on durable storage when deploying.
+- The dedicated FastAPI unit test passed including audit failure handling. A subsequent full discovery ran 348 tests with seven failures and one error in runtime lineage during concurrent edits to analytics_server.py and tests/test_lineage_manifest.py. The earlier green run applies only to its earlier checkout. Recheck the lineage contract before release.
+
+The next checkout passed 44 lineage tests and 350 tests overall using .venv/bin/python -m unittest discover -s tests. Concurrent edits to lineage were present. This result covers the local working tree.

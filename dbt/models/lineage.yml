@@ -1,0 +1,88 @@
+---
+version: 2
+
+models:
+  - name: gold_booking_state_reconciliation
+    description: Daily booking fact to Gold reconciliation by date and currency.
+    meta:
+      owner: finance-analytics
+      classification: internal
+      retention: 90d
+      grain: event_date,currency_code
+    columns:
+      - name: event_date
+        description: Calendar date shared by the fact and Gold aggregate.
+        meta: {classification: internal}
+        tests: [not_null]
+      - name: currency_code
+        description: ISO currency code; values are never aggregated across
+          currencies.
+        meta: {classification: internal}
+        tests: [not_null]
+      - name: fact_revenue_cents
+        description: Paid booking fact revenue in minor currency units.
+        meta: {classification: internal}
+      - name: gold_revenue_cents
+        description: Gold mart revenue in minor currency units.
+        meta: {classification: internal}
+      - name: fact_paid_bookings
+        description: Paid booking count from booking facts.
+        meta: {classification: internal}
+      - name: gold_paid_bookings
+        description: Paid booking count from the Gold mart.
+        meta: {classification: internal}
+      - name: fact_cancelled_bookings
+        description: Cancelled booking count from booking facts.
+        meta: {classification: internal}
+      - name: gold_cancelled_bookings
+        description: Cancelled booking count from the Gold mart.
+        meta: {classification: internal}
+      - name: fact_source_events
+        description: Number of source events represented by booking facts.
+        meta: {classification: internal}
+      - name: gold_source_events
+        description: Number of source events recorded in the Gold mart.
+        meta: {classification: internal}
+
+  - name: cdc_booking_state_reconciliation
+    description: Daily CDC booking fact to CDC Gold reconciliation by date and
+      currency.
+    meta:
+      owner: finance-analytics
+      classification: internal
+      retention: 90d
+      grain: event_date,currency_code
+    columns:
+      - name: event_date
+        description: Calendar date shared by the CDC fact and Gold aggregate.
+        meta: {classification: internal}
+        tests: [not_null]
+      - name: currency_code
+        description: ISO currency code; values are never aggregated across
+          currencies.
+        meta: {classification: internal}
+        tests: [not_null]
+      - name: fact_revenue_cents
+        description: Paid CDC booking fact revenue in minor currency units.
+        meta: {classification: internal}
+      - name: gold_revenue_cents
+        description: CDC Gold mart revenue in minor currency units.
+        meta: {classification: internal}
+      - name: fact_paid_bookings
+        description: Paid booking count from CDC facts.
+        meta: {classification: internal}
+      - name: gold_paid_bookings
+        description: Paid booking count from the CDC Gold mart.
+        meta: {classification: internal}
+      - name: fact_cancelled_bookings
+        description: Cancelled booking count from CDC facts.
+        meta: {classification: internal}
+      - name: gold_cancelled_bookings
+        description: Cancelled booking count from the CDC Gold mart.
+        meta: {classification: internal}
+      - name: fact_source_events
+        description: Number of CDC source events represented by booking facts.
+        meta: {classification: internal}
+      - name: gold_source_events
+        description: Number of source events recorded in the CDC Gold mart.
+        meta: {classification: internal}

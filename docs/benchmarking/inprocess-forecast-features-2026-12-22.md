@@ -1,0 +1,43 @@
+# DataForge in-process forecast feature benchmark
+
+**Date:** 2026-12-22  
+**Host:** macOS 27.3, arm64  
+**Runtime:** Python 3.12.13, pandas 2.3.3, NumPy 1.26.4  
+**Command:** `.venv/bin/python scripts/benchmark_forecast_features_inprocess.py`
+
+The benchmark uses deterministic synthetic daily revenue rows. Each round
+validates the frame with `_prepare_forecast_frame` and constructs past-only
+features with `feature_rows`. It uses three warmup rounds and 30 measured rounds
+per size, and reports the median and nearest-rank p95. This is still a short
+local microbenchmark.
+
+| Input rows | Feature rows | p50 per round | p95 per round | Median input rows/s |
+| ---: | ---: | ---: | ---: | ---: |
+| 10,000 | 9,986 | 37.937 ms | 38.955 ms | 263,597.2 |
+| 50,000 | 49,986 | 159.324 ms | 324.368 ms | 313,826.8 |
+
+Peak process RSS was 200,916,992 bytes (about 191.6 MiB). This includes the
+Python process, imported libraries and input frames; it is not incremental
+operation memory. The 30 measured rounds per size are useful as a reproducible
+local code-path measurement only. The table above is a previously recorded
+run; the latest continuation rerun is reported below. Measurements differ
+between runs, which indicates run-to-run or host contention variance on this
+developer machine. No throttling or concurrent workload attribution was
+performed.
+It does not measure API latency, sustained
+throughput, concurrency, Kafka, PostgreSQL, Mage, resource isolation or
+production capacity/SLO. The round samples are emitted by the script as JSON;
+each summary records median and nearest-rank p95 from that run.
+
+Latest rerun during the continuation on 2026-12-22 produced:
+
+| Input rows | Feature rows | p50 per round | p95 per round | Median input rows/s |
+| ---: | ---: | ---: | ---: | ---: |
+| 10,000 | 9,986 | 37.946 ms | 38.523 ms | 263,534.8 |
+| 50,000 | 49,986 | 148.508 ms | 168.765 ms | 336,681.4 |
+
+Peak process RSS was 220,348,416 bytes (about 210.1 MiB). Samples included
+visible outliers (239.398 ms at 50k), so the nearest-rank p95 and median should
+be read as a noisy local microbenchmark. This rerun does not change its scope:
+the repository still lacks per-service CPU/RAM profiling and representative
+load/resource evidence; G07/G08 remain partial.

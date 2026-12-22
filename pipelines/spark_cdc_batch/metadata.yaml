@@ -1,0 +1,12 @@
+name: spark_cdc_batch
+type: python
+uuid: spark_cdc_batch
+blocks:
+- name: ingest_spark_cdc
+  uuid: ingest_spark_cdc
+  type: data_loader
+  upstream_blocks: []
+  downstream_blocks: []
+  status: not_executed
+  all_upstream_blocks_executed: true
+widgets: []

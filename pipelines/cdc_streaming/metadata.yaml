@@ -1,0 +1,19 @@
+name: cdc_streaming
+type: python
+uuid: cdc_streaming
+blocks:
+- name: load_cdc_batch_config
+  uuid: load_cdc_batch_config
+  type: data_loader
+  upstream_blocks: []
+  downstream_blocks: [consume_cdc_batch]
+  status: not_executed
+  all_upstream_blocks_executed: true
+- name: consume_cdc_batch
+  uuid: consume_cdc_batch
+  type: data_exporter
+  upstream_blocks: [load_cdc_batch_config]
+  downstream_blocks: []
+  status: not_executed
+  all_upstream_blocks_executed: true
+widgets: []

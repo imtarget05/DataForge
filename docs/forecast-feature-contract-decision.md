@@ -1,0 +1,45 @@
+# Forecast feature-contract decision
+
+**Decision:** do not connect `booking-history-v1` to daily revenue training until a canonical, time-aligned history and explicit daily aggregation contract are available. This is a deliberate semantic boundary, not an implementation omission hidden behind a join.
+
+## Current grains and meanings
+
+- `train_forecast.py` predicts `revenue_cents` per `event_date` from the deterministic daily fixture. Its input features are a day index, weekday, seven-day and fourteen-day lags, and the difference between those lags. The chronological holdout and seasonal-naive comparison operate on the same daily target.
+- `booking_feature_dataset.py` materializes one versioned row per booking from canonical events at `snapshot_as_of`. `booking-history-v1` includes paid/cancelled event counts, paid cents, currency indicators and event-time age/first/last timestamps. When one booking contains multiple currencies, the scalar `paid_amount_cents` and `currency_code` are null while counts and `multiple_currencies` remain available; no cross-currency total is reported without an FX contract. It is also used by the online booking feature endpoint and the synthetic fraud workflow.
+- The available daily forecast fixture is not a canonical per-booking event history aligned to those point-in-time snapshots. A join or ad hoc group-by would invent the treatment of event dates, cancellations, mixed currencies and forecast cutoffs.
+- The optional PostgreSQL daily loader reads the current `canonical_booking_events` sink, excludes tombstones, and filters by `event_time`. That sink overwrites older event state, so this query cannot reconstruct what was visible at a historical forecast origin before a later correction. It now checks the latest canonical `updated_at` and rejects a cutoff earlier than that mutation boundary, with the boundary check and row scan on one read-only repeatable-read snapshot. A cutoff at/after the boundary is only a current-state snapshot, not proof of strict historical point-in-time training; exact origin visibility still requires immutable history and an approved label contract.
+
+## Booking feature store temporal history
+
+`booking-history-v1` now has an immutable
+`canonical_booking_event_versions` table. The CDC sink writes a version only
+when the canonical upsert accepts the source position, and records `visible_at`
+with the database clock. Online and offline feature readers select the latest
+accepted version visible at `as_of`, then apply the event-time cutoff and shared
+aggregation. A same-time version tie across different Kafka partitions fails
+closed because partition offsets cannot establish order across partitions.
+Synthetic unit cases prove a correction or delete visible after a cutoff does
+not alter that earlier snapshot. The live database migration and E2E have not
+been run in this session.
+
+On first startup against an existing warehouse, the consumer idempotently
+backfills each current canonical row as one version at its `updated_at` time.
+That establishes a usable current-state baseline; it cannot reconstruct
+corrections or deletes that happened before the version table existed. Strict
+historical PIT acceptance still needs a live E2E after migration that creates
+an accepted event version, changes/deletes it after a fixed cutoff, and compares
+online and offline snapshots before and after that later change. The daily
+revenue trainer remains separate until it has a canonical time-aligned source
+and label contract.
+
+Therefore the trainer, target, inference contract and current candidate/holdout results remain unchanged. The trainer now rejects multi-currency daily input rather than summing currencies, and its `--use-booking-history` option fails before any database or model-runtime access. Do not copy future booking totals into daily rows or use a feature snapshot created after the prediction origin.
+
+## Requirements before integration
+
+1. Define a forecast origin `t` and horizon. Every training/serving feature must be computable from canonical records visible no later than `t`; the forecast label must cover only the explicitly defined future interval after `t`.
+2. Define a daily aggregation that preserves the approved revenue target and cancellation policy, and keeps currencies separated unless a documented FX conversion contract exists.
+3. Build chronological examples from the same canonical source for all origins. At each origin, materialize point-in-time features first, then attach future labels. Keep the existing chronological holdout methodology and seasonal-naive baseline, comparing models on identical origins, labels and horizon.
+4. Prove with fixtures that events after `t`, future corrections and tombstones cannot affect features at `t`; verify the offline materializer and online feature contract agree for identical booking cutoffs. Verify currency isolation and daily target reconciliation independently.
+5. Only then compare the candidate against the baseline. Record the canonical dataset hash, feature version, target definition, cutoff policy and holdout dates. Reject the integration if the candidate does not improve the agreed metric without changing the target semantics.
+
+Until these inputs and checks exist, keep `booking-history-v1` in its booking-grain endpoint and fraud path, and keep daily forecast training on its existing past-only daily features. DATA-16 remains PARTIAL.

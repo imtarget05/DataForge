@@ -1,0 +1,26 @@
+name: transport_revenue
+type: python
+uuid: transport_revenue
+blocks:
+- name: load_booking_events
+  uuid: load_booking_events
+  type: data_loader
+  upstream_blocks: []
+  downstream_blocks: [deduplicate_and_aggregate]
+  status: not_executed
+  all_upstream_blocks_executed: true
+- name: deduplicate_and_aggregate
+  uuid: deduplicate_and_aggregate
+  type: transformer
+  upstream_blocks: [load_booking_events]
+  downstream_blocks: [export_revenue_mart]
+  status: not_executed
+  all_upstream_blocks_executed: true
+- name: export_revenue_mart
+  uuid: export_revenue_mart
+  type: data_exporter
+  upstream_blocks: [deduplicate_and_aggregate]
+  downstream_blocks: []
+  status: not_executed
+  all_upstream_blocks_executed: true
+widgets: []

@@ -15,6 +15,8 @@ from packaging.licenses import InvalidLicenseExpression, canonicalize_license_ex
 
 def _license_expression_from_text(text: str) -> str | None:
     """Recognize only standard license texts from an installed dist-info file."""
+    if re.search(r'\b(?:bundled|bundle|vendored)\b', text, re.IGNORECASE):
+        return None
     text = re.sub(r'(?m)^\s*#\s?', '', text).replace('#', ' ')
     normalized = re.sub(r'\s+', ' ', text).casefold()
     candidates = []
@@ -58,7 +60,11 @@ def _license_expression_from_text(text: str) -> str | None:
           '2. redistributions in binary form must reproduce' in bsd_section and
           '3. ' not in bsd_section):
         candidates.append((bsd, 'BSD-2-Clause'))
-    return min(candidates)[1] if candidates else None
+    expressions = {expression for _position, expression in candidates}
+    # A distribution license file may include bundled third-party licenses.
+    # Do not turn the first recognizable grant into a misleading package-wide
+    # SPDX declaration when more than one distinct grant appears.
+    return next(iter(expressions)) if len(expressions) == 1 else None
 
 
 def _license_from_distribution_file(installed) -> list[dict] | None:
@@ -82,6 +88,7 @@ def _license_from_distribution_file(installed) -> list[dict] | None:
         except (OSError, ValueError, AttributeError):
             continue
         candidates.append(located)
+    expressions = set()
     for path in candidates:
         try:
             text = path.read_text(encoding='utf-8', errors='replace')
@@ -89,7 +96,11 @@ def _license_from_distribution_file(installed) -> list[dict] | None:
             continue
         expression = _license_expression_from_text(text)
         if expression:
-            return [{'expression': expression}]
+            expressions.add(expression)
+    if len(expressions) == 1:
+        return [{'expression': next(iter(expressions))}]
+    if len(expressions) > 1:
+        return None
     # PyGithub 1.59.0's dist-info includes the LGPL text but not the package's
     # grant clause. Its own source header carries the exact version expression.
     if ((installed.metadata.get('Name') or '').casefold() == 'pygithub' and

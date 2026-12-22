@@ -145,13 +145,15 @@ made by this inventory check.
 
 The license-text enrichment helper was subsequently extended to recognize a
 small allowlist of standard grant signatures in exact-version distribution
-license files, plus a version-specific PyGithub source-header exception. Its
-latest in-memory preview identifies 52 additional primary grant expressions
-and would bring the field count from 178 to 230. The checked-in SBOM still has
-178 license-bearing components; it was not rewritten. In particular, the
-NumPy distribution license file also lists separately licensed bundled
-libraries (including MIT and Zlib components), while the helper records only
-the first recognized primary grant. Therefore the 230/230 preview is evidence
-of recognized primary declarations, not a complete transitive/bundled license
-inventory or a compliance pass. The 52 classifications require review before
-being persisted; G06 license review remains open.
+license files, plus a version-specific PyGithub source-header exception. A
+later adversarial review found that files can list bundled third-party grants;
+the helper now fails closed if a file or multiple distribution license files
+yield distinct grants, or if bundled/vendor markers are present. Its current
+in-memory preview identifies 48 additional primary declarations and brings
+the field count from 178 to 226/230. Four remain ambiguous because their
+exact-version license files contain bundled or distinct grants:
+`jupyterlab_widgets`, `numpy`, `pandas`, and `scipy`.
+The checked-in SBOM still has 178 license-bearing components; it was not
+rewritten. NumPy/SciPy and other bundled or multi-license distributions require
+explicit review. This preview is not a complete license inventory or a
+compliance pass; G06 license review remains open.

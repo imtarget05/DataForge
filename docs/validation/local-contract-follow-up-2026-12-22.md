@@ -617,14 +617,14 @@ declarations/exports, and `.venv` is ignored by Git.
   set of exact standard SPDX license texts only in a matching installed
   version's own `.dist-info` files. The recognition set covers Apache-2.0,
   MIT, MPL-2.0, ISC, BSD-2-Clause, BSD-3-Clause, and PSF-2.0, with fail-closed
-  handling for unknown text. PyGithub 1.59.0 is now classified only from its
-  exact installed `github/Repository.py` license grant header; versioned
-  upstream source and PyPI metadata agree on LGPL v3-or-later. In-memory
-  preview over the checked-in 230-component SBOM identifies **230/230** license
-  fields (178 before enrichment). The checked-in `SBOM.cdx.json` was not
-  modified. Focused tests pass 10/10; complete-suite verification is recorded
-  below. This closes missing SBOM license fields in the local preview only;
-  G06 remains open for exact provenance review and 278 vulnerability findings.
+  handling for unknown and multi-grant/bundled text. PyGithub 1.59.0 is now
+  classified only from its exact installed `github/Repository.py` license
+  grant header; versioned upstream source and PyPI metadata agree on LGPL
+  v3-or-later. A fail-closed in-memory preview identifies 48 additional
+  primary declarations, raising license fields from 178 to 226/230 and leaving
+  four bundled/multi-license components unresolved. `SBOM.cdx.json` was not
+  modified. Focused tests pass 11/11. This improves declaration coverage only;
+  G06 remains open for bundled-license review and vulnerability findings.
 - DATA-18 runtime lineage literal redaction: a synthetic in-process SQL test
   selects an arithmetic expression with a numeric literal and a string literal
   beside a physical table column. The lineage stores only the output alias and
@@ -726,7 +726,9 @@ declarations/exports, and `.venv` is ignored by Git.
   materializer tests verify the stable `event_time_must_include_timezone`
   contract. Focused feature tests pass 15/15; full suite passes 256/256;
   `compileall` and `git diff --check` pass. This does not add live database
-  evidence or close forecast/fraud integration and serving-scale gaps.
+  evidence or close daily-forecast integration or serving-scale gaps. Synthetic
+  fraud training and serving already use the same `booking-history-v1` feature
+  builder, but do not establish efficacy on representative labels.
 - Daily forecast feature timestamp validation: the daily canonical loader now
   also requires a real UTC offset on both cutoff and event datetimes, avoiding
   Python's local-time fallback for a custom `tzinfo` with no offset. Synthetic
@@ -1372,8 +1374,8 @@ declarations/exports, and `.venv` is ignored by Git.
   file-based unit tests cover valid identity, digest mismatch and seven
   malformed contracts. They call `load()` directly; no socket or server was
   opened, so readiness behavior inside Kubernetes remains unverified.
-- Latest local verification after DATA-23/24 boundary hardening:
-  `.venv/bin/python -m unittest discover -s tests -q` passes **388/388**;
+- Latest local verification after DATA-23/24 and G06 fail-closed hardening:
+  `.venv/bin/python -m unittest discover -s tests -q` passes **389/389**;
   `compileall`, `.venv/bin/python -m pip check`, `actionlint`, `yamllint`, and
   `git diff --check` pass. Warnings from installed Pydantic/MLflow packages
   remain non-failing. No Docker, cluster, socket, registry service, remote CI,
@@ -1406,3 +1408,28 @@ declarations/exports, and `.venv` is ignored by Git.
   manifest. A local contract test rejects unpinned `FROM` lines. No image was
   pulled or built; digest provenance is registry metadata only, and DATA-24
   build/runtime acceptance remains unverified.
+- Acceptance-doc cross-check: `.venv/bin/python -m unittest
+  tests.test_retraining_gate tests.test_model_promotion_api
+  tests.test_forecast_server_load tests.test_forecast_deployment
+  tests.test_ci_workflow_contract -q` passes **48/48**. These focused
+  in-process/mock tests support the revised DATA-23/24/G09 status notes; they
+  do not verify external operator identity, hosted CI or cluster runtime.
+- DATA-24 local container evidence (commit `4986ab71`, 2026-12-22 20:09 +07):
+  `docs/validation/data-24-serving.md` records a local build of the pinned
+  forecast image with `docker build --network=none` and a run of
+  `scripts.e2e_forecast_rollback` with `DATAFORGE_TEST_LOCAL_IMAGE` set. The
+  container check covers two approved versions and bad-digest cases with four
+  disposable containers; the source applies CPU/memory/PID bounds, loopback-only
+  port binding, read-only mount/root, dropped capabilities and no-new-privileges,
+  then removes each validated container ID in `finally`. This is historical
+  local Docker evidence only. The current session did not rerun it, inspect live
+  Docker state, or apply a Kubernetes manifest; cluster acceptance remains open.
+- G06 SBOM license fallback verification (2026-12-22 20:15 +07):
+  `.venv/bin/python -m unittest tests.test_sbom_purl_enrichment -v` passes
+  11/11 and the full in-process suite
+  `.venv/bin/python -m unittest discover -s tests` passes 389/389 under the
+  pinned project Python 3.12.13. A host-default Python 3.15.3 run produced
+  dependency/runtime incompatibility failures and is not project verification.
+  `git diff --check` passes. Four SBOM package licenses remain unresolved when
+  installed distribution files contain bundled or distinct grants; no SPDX
+  declaration is guessed, so G06 remains open.

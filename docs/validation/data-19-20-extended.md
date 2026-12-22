@@ -1,40 +1,36 @@
-# DATA-19/20 extended: late events, schema evolution, replay without double-count
+# DATA-19/20 extended acceptance status
 
-This note records the open DATA-19/20 acceptance work.
+This supplements the bounded local evidence in [DATA-19](data-19-spark.md) and
+[DATA-20](data-20-debezium.md). All runtime results below are historical local
+synthetic evidence; the current session did not rerun Spark, Kafka, Debezium,
+or PostgreSQL.
 
-## Late event matrix
+## Verified on the recorded single-partition fixtures
 
-Late events arrive after their event date has already been aggregated into Gold. The pipeline must:
+- DATA-19 Spark batch and available-now stream consumed the same synthetic
+  event set and reconciled the same Silver facts and Gold totals. The fixture
+  includes an earlier-date correction, delete, duplicate business event and
+  invalid JSON. A JVM interruption test verified durable raw positions and
+  withheld the completion marker until replay completed. See `data-19-spark.md`.
+- DATA-20 historical Debezium evidence covers source WAL insert/update/delete,
+  positive LSNs, Kafka tombstone handling, schema v1/v2 normalization, replay
+  from a second checkpoint and stable canonical state. See
+  `data-20-debezium.md`.
+- The Spark run contract also has mock-only tests for earliest offsets,
+  fail-on-data-loss, bounded available-now offsets, partition ordering and
+  withholding the batch marker after a sink failure. These tests do not run
+  Spark or prove checkpoint recovery.
 
-1. Detect late events by comparing event_time against the Gold watermark
-2. Re-aggregate affected date groups when a late event changes totals
-3. Publish a corrected Gold row with an updated manifest hash
-4. Preserve the original Gold row for audit (do not overwrite in place)
+## Still open
 
-Test cases:
-- Event arriving 1 day after its date group was published
-- Event arriving 7 days after its date group was published
-- Multiple late events for the same date group
-- Late event with a different currency than the group's currency
-
-## Schema evolution
-
-Schema changes must not break existing consumers:
-
-1. Add a nullable column to the source table → Debezium emits the new field, downstream ignores it
-2. Add a non-nullable column with a default → downstream uses the default
-3. Remove a column → downstream continues reading the old envelope; raw retains original fields
-4. Change a column type (e.g., integer → bigint) → replication fails safely, alert raised
-
-The consumer strips database metadata from the validation copy and infers v2 for the currency-bearing PostgreSQL layout only for `public.booking_events`. Raw envelopes retain their original fields.
-
-## Replay without double-count
-
-Replay must produce identical results regardless of how many times it runs:
-
-1. Same checkpoint → identical canonical state and counts
-2. Independent checkpoints → same final state, different intermediate positions
-3. Replay after partial failure → resume from last committed position, no duplicate coordinates
-4. Tombstone events → deleted canonical records, no resurrection on replay
-
-Observed: 1,443 unique raw positions, 923 version rows, 81 quarantines, 437 deleted canonical records. Full replay from a second checkpoint retained identical canonical state: 1,447 raw coordinates, 926 versions, 81 quarantines, 438 deleted records.
+- DATA-19 does not have the full one-day/seven-day/multiple-late-event matrix,
+  multi-partition scale, production-like throughput, or repeated independent
+  JVM restart evidence. Currency remains part of the aggregate grain; the
+  historical fixture is not broad mixed-currency acceptance.
+- DATA-20 does not cover every compatible/incompatible source-schema change.
+  Removed-column, non-null default, incompatible type-change alerting, fresh
+  independent source provenance and broader partition/recovery cases remain
+  open.
+- Historical local runs are not current-session verification and are not
+  production RTO/RPO or source-safety evidence. No source topic, group or stack
+  was touched in the current restricted session.

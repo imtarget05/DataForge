@@ -16,6 +16,8 @@ class SbomPurlEnrichmentTests(unittest.TestCase):
     def test_standard_license_text_recognition_is_narrow_and_spdx_named(self):
         cases = (
             ('Apache License Version 2.0, January 2004', 'Apache-2.0'),
+            ('Apache License Version 2.0. Include notices with the work or in the '
+             'documentation where third-party notices normally appear.', 'Apache-2.0'),
             ('The MIT License (MIT). Permission is hereby granted, free of charge, '
              'to any person obtaining a copy of this software and associated documentation '
              'files (the "Software"), to deal in the Software without restriction, '
@@ -55,6 +57,13 @@ class SbomPurlEnrichmentTests(unittest.TestCase):
             with self.subTest(expected=expected):
                 self.assertEqual(_license_expression_from_text(text), expected)
         self.assertIsNone(_license_expression_from_text('A custom license with no standard grant.'))
+        bundled = (
+            'BSD License. Redistribution and use in source and binary forms, with or without '
+            'modification, are permitted provided that the following conditions are met. '
+            'Neither the name of the copyright holder nor contributors may be used to endorse '
+            'or promote products derived from this software without specific prior written '
+            'permission. The distribution also includes bundled software under MIT and Zlib.')
+        self.assertIsNone(_license_expression_from_text(bundled))
         bsd_then_third_party = (
             'BSD 3-Clause License. Redistribution and use in source and binary forms, '
             'with or without modification, are permitted provided that the following '
@@ -62,7 +71,7 @@ class SbomPurlEnrichmentTests(unittest.TestCase):
             'of its contributors may be used to endorse or promote products derived from '
             'this software without specific prior written permission. Apache License '
             'Version 2.0, January 2004.')
-        self.assertEqual(_license_expression_from_text(bsd_then_third_party), 'BSD-3-Clause')
+        self.assertIsNone(_license_expression_from_text(bsd_then_third_party))
         commented_bsd_two_clause = (
             '# BSD License\n# Redistribution and use in source and binary forms, with or without '
             'modification, are permitted provided that the following conditions are met. '
@@ -129,6 +138,27 @@ class SbomPurlEnrichmentTests(unittest.TestCase):
                 {'name': 'example', 'version': '1.0'}]}
             installed.files = [Path('example/LICENSE')]
             self.assertNotIn('licenses', enrich(outside_dist_info, lambda _name: installed)['components'][0])
+
+    def test_license_file_fallback_fails_closed_on_distinct_grants(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            dist_info = Path('example-1.0.dist-info')
+            (root / dist_info).mkdir()
+            mit = dist_info / 'LICENSE'
+            apache = dist_info / 'COPYING'
+            (root / mit).write_text(
+                'MIT License. Permission is hereby granted, free of charge, to any person '
+                'obtaining a copy. The above copyright notice and this permission notice '
+                'shall be included in all copies or substantial portions of the Software.')
+            (root / apache).write_text('Apache License Version 2.0, January 2004')
+            installed = SimpleNamespace(
+                version='1.0', metadata={'Name': 'example', 'License': 'UNKNOWN'},
+                files=[mit, apache], _path=root / dist_info,
+                locate_file=lambda item: root / item)
+            document = {'bomFormat': 'CycloneDX', 'components': [
+                {'name': 'example', 'version': '1.0'}]}
+            result = enrich(document, lambda _name: installed)
+        self.assertNotIn('licenses', result['components'][0])
 
     def test_checked_in_sbom_has_valid_pypi_identity_for_every_component(self):
         path = Path(__file__).resolve().parents[1] / 'SBOM.cdx.json'

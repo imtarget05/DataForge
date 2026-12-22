@@ -13,6 +13,9 @@ from scripts.export_forecast_release import export_release
 def check_release(manifest, payload, expected):
     path = manifest.parent / f"release-{expected['model_version']}.json"
     digest = export_release(manifest, path)
+    if image := os.getenv('DATAFORGE_TEST_LOCAL_IMAGE'):
+        from scripts.check_forecast_container import check_container
+        check_container(image, path, digest, payload, expected)
     token = secrets.token_urlsafe(32)
     for invalid in (False, True):
         env = dict(PATH=os.environ['PATH'], PORT='0', MODEL_FILE=str(path),

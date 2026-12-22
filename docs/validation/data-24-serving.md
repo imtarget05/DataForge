@@ -24,4 +24,11 @@ kubectl --context kind-dataforge-demo -n dataforge rollout status deployment/for
 
 Use a unique image tag for each build. Provision namespace dataforge and Secret forecast-auth with key token privately before applying. Keep previous images and immutable ConfigMaps for rollback. Verify through an internal port forward with both missing and valid credentials. Compare the run ID, model version and prediction with the source. Repeat with a new approved version, then inject an incorrect expected digest in a test revision. Check that old ready endpoints remain available and the rejection alert reaches the configured monitoring receiver. Undo to the last verified revision with kubectl rollout undo using explicit context, namespace and --to-revision. Recheck predictions and logs.
 
-**Kubernetes acceptance NOT_RUN.** No image build, API server admission, scheduling, rollout, alert delivery, rollback or capacity measurement was verified. The Dockerfile now pins the official Python 3.12 slim OCI index by digest, and local contract tests enforce the pin. Docker Hub metadata showed an active linux/arm64 manifest for the index; no image was pulled or built during this check. Image build reproducibility, cluster admission and runtime behavior remain unverified.
+**Local Docker verification.** Built the pinned image with Docker networking disabled during build steps. The command below exercised four containers with two approved MLflow versions, digest rejection and rollback from version 2 to 1. Checks covered non-root UID 10001, read-only filesystem, dropped capabilities, 96 MiB memory, 0.25 CPU, health, readiness, 401, 422, admin 404, traces and prediction parity.
+
+```sh
+docker build --network=none -t dataforge-forecast:local-508c3188 infra/forecast
+DATAFORGE_TEST_LOCAL_IMAGE=dataforge-forecast:local-508c3188 MLFLOW_DISABLE_AGENT_HINT=1 .venv/bin/python -m scripts.e2e_forecast_rollback
+```
+
+**Kubernetes acceptance NOT_RUN.** Cluster admission, scheduling, rolling updates, receiver delivery, cluster rollback and capacity remain unverified.

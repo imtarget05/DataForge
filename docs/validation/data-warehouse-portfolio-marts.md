@@ -55,15 +55,20 @@ the local container. Publishing the synthetic fixture twice kept one batch;
 changing one discount published a second batch. `current_mart_sales_performance`
 kept six rows while revenue changed from **3,350** to **3,400** cents. The
 disposable database was dropped after the passing rerun. This verifies direct
-publisher behavior, not the Mage CLI graph on the runner or a production
-warehouse. Hosted CI for this commit is pending.
+publisher behavior, not a production warehouse. Hosted CI on commit `33113d9`
+([run 51946245952](https://github.com/imtarget05/DataForge/actions/runs/51946245952))
+passed 451 unit tests, the isolated PostgreSQL Mage CLI graph publication and
+idempotent replay, ML lifecycle, and public demo browser checks. The overall
+workflow remains red because its pinned Mage dependency audit reports known
+vulnerabilities; that release gate is still open.
 
 The authenticated BI app now has a portfolio-mart selector backed by
 `GET /v1/analytics/portfolio-marts?dataset=<allowlisted-name>&limit=<1..100>`.
 It reads only fixed `dataforge_portfolio.current_*` views, sets the PostgreSQL
 transaction read-only, applies the configured statement timeout, and fails
-closed if the database is not configured. The response explicitly marks the
-current inputs as a synthetic contract. In-process tests cover auth, dataset
+closed if the database is not configured. The response identifies the
+`portfolio-star-v1` schema contract; the checked-in default files remain
+synthetic fixtures. In-process tests cover auth, dataset
 allowlisting, bounded limits, injection rejection, read-only query shape and
 missing-database behavior; the UI has not been exercised against a deployed
 warehouse in this session.

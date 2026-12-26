@@ -1,0 +1,7 @@
+order_id,order_line_id,product_id,product_name,product_category,customer_id,customer_segment,customer_region,warehouse_id,ordered_at,quantity,unit_price_cents,discount_cents,currency_code,status
+synthetic-order-001,synthetic-line-001,synthetic-product-a,Synthetic Mug,kitchen,synthetic-customer-001,consumer,north,synthetic-warehouse-001,2026-11-01T09:00:00Z,2,500,100,USD,paid
+synthetic-order-002,synthetic-line-002,synthetic-product-a,Synthetic Mug,kitchen,synthetic-customer-002,business,south,synthetic-warehouse-001,2026-11-01T10:00:00Z,3,700,0,EUR,cancelled
+synthetic-order-003,synthetic-line-003,synthetic-product-b,Synthetic Notebook,stationery,synthetic-customer-001,consumer,north,synthetic-warehouse-002,2026-11-02T11:00:00Z,4,250,0,USD,paid
+synthetic-order-004,synthetic-line-004,synthetic-product-a,Synthetic Mug,kitchen,synthetic-customer-001,consumer,north,synthetic-warehouse-001,2026-11-08T13:00:00Z,1,700,50,EUR,paid
+synthetic-order-004,synthetic-line-005,synthetic-product-b,Synthetic Notebook,stationery,synthetic-customer-001,consumer,north,synthetic-warehouse-002,2026-11-08T13:00:00Z,2,250,0,EUR,paid
+synthetic-order-005,synthetic-line-006,synthetic-product-b,Synthetic Notebook,stationery,synthetic-customer-003,consumer,west,synthetic-warehouse-002,2026-11-15T16:00:00Z,1,300,0,USD,paid

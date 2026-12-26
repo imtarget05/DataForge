@@ -1,0 +1,5 @@
+snapshot_date,product_id,warehouse_id,on_hand_quantity,reserved_quantity
+2026-10-31,synthetic-product-a,synthetic-warehouse-001,20,4
+2026-10-31,synthetic-product-b,synthetic-warehouse-002,10,1
+2026-11-07,synthetic-product-a,synthetic-warehouse-001,18,3
+2026-11-07,synthetic-product-b,synthetic-warehouse-002,8,2

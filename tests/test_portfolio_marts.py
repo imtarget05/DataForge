@@ -1,0 +1,118 @@
+"""Synthetic star-schema contract tests for the proposed portfolio marts."""
+from __future__ import annotations
+
+import unittest
+
+import pandas as pd
+
+from portfolio_marts import build_portfolio_marts
+
+
+def sample_inputs():
+    order_lines = pd.DataFrame([
+        {
+            'order_id': 'order-1', 'order_line_id': 'line-1', 'product_id': 'product-a',
+            'product_name': 'Synthetic Mug', 'product_category': 'kitchen',
+            'customer_id': 'customer-1', 'customer_segment': 'consumer',
+            'customer_region': 'north', 'warehouse_id': 'warehouse-1',
+            'ordered_at': '2026-12-20T23:30:00-02:00', 'quantity': 2,
+            'unit_price_cents': 500, 'discount_cents': 100,
+            'currency_code': 'USD', 'status': 'paid',
+        },
+        {
+            'order_id': 'order-2', 'order_line_id': 'line-2', 'product_id': 'product-a',
+            'product_name': 'Synthetic Mug', 'product_category': 'kitchen',
+            'customer_id': 'customer-2', 'customer_segment': 'business',
+            'customer_region': 'south', 'warehouse_id': 'warehouse-1',
+            'ordered_at': '2026-12-21T08:00:00Z', 'quantity': 3,
+            'unit_price_cents': 700, 'discount_cents': 0,
+            'currency_code': 'EUR', 'status': 'cancelled',
+        },
+        {
+            'order_id': 'order-3', 'order_line_id': 'line-3', 'product_id': 'product-b',
+            'product_name': 'Synthetic Notebook', 'product_category': 'stationery',
+            'customer_id': 'customer-1', 'customer_segment': 'consumer',
+            'customer_region': 'north', 'warehouse_id': 'warehouse-2',
+            'ordered_at': '2026-12-22T10:00:00Z', 'quantity': 4,
+            'unit_price_cents': 250, 'discount_cents': 0,
+            'currency_code': 'USD', 'status': 'paid',
+        },
+    ])
+    inventory = pd.DataFrame([
+        {'snapshot_date': '2026-12-19', 'product_id': 'product-a',
+         'warehouse_id': 'warehouse-1', 'on_hand_quantity': 20, 'reserved_quantity': 4},
+        {'snapshot_date': '2026-12-19', 'product_id': 'product-b',
+         'warehouse_id': 'warehouse-2', 'on_hand_quantity': 10, 'reserved_quantity': 1},
+    ])
+    return order_lines, inventory
+
+
+class PortfolioMartTests(unittest.TestCase):
+    def test_builds_unique_star_fact_and_currency_scoped_sales_mart(self):
+        lines, inventory = sample_inputs()
+        marts = build_portfolio_marts(lines, inventory)
+        fact = marts['fact_sales_order_line']
+        sales = marts['mart_sales_performance']
+        self.assertEqual(len(fact), 3)
+        self.assertTrue(fact.order_line_id.is_unique)
+        self.assertTrue({'date_key', 'product_key', 'customer_key', 'warehouse_key'} <= set(fact))
+        paid_usd = sales[(sales.date_key.astype(str) == '2026-12-21') &
+                         (sales.currency_code == 'USD') &
+                         (sales.product_key == fact.loc[fact.order_line_id == 'line-1', 'product_key'].item())]
+        self.assertEqual(paid_usd.iloc[0].revenue_cents, 900)
+        self.assertEqual(paid_usd.iloc[0].paid_units, 2)
+        self.assertEqual(marts['dim_product'].product_key.tolist(), [1, 2])
+        self.assertEqual(marts['dim_customer'].customer_key.tolist(), [1, 2])
+
+    def test_demand_counts_gross_ordered_units_even_when_line_is_cancelled(self):
+        lines, inventory = sample_inputs()
+        marts = build_portfolio_marts(lines, inventory)
+        product_key = marts['dim_product'].loc[
+            marts['dim_product'].product_id == 'product-a', 'product_key'].item()
+        demand = marts['mart_demand_daily']
+        row = demand[(demand.date_key.astype(str) == '2026-12-21') &
+                     (demand.product_key == product_key)].iloc[0]
+        self.assertEqual(row.ordered_units, 5)
+        self.assertEqual(row.distinct_orders, 2)
+
+    def test_customer_and_inventory_marts_preserve_currency_and_snapshot_grain(self):
+        lines, inventory = sample_inputs()
+        marts = build_portfolio_marts(lines, inventory)
+        customer = marts['mart_customer_analytics']
+        self.assertEqual(set(customer.currency_code), {'USD', 'EUR'})
+        stock = marts['mart_inventory_snapshot']
+        self.assertEqual(stock.available_quantity.tolist(), [16, 9])
+        self.assertEqual(len(stock), 2)
+        self.assertIn(pd.Timestamp('2026-12-19').date(), set(marts['dim_date'].date_key))
+
+    def test_rejects_duplicate_order_lines_and_conflicting_dimensions(self):
+        lines, inventory = sample_inputs()
+        duplicate = pd.concat([lines, lines.iloc[[0]]], ignore_index=True)
+        with self.assertRaisesRegex(ValueError, 'duplicate_order_line_id'):
+            build_portfolio_marts(duplicate, inventory)
+        conflict = pd.concat([lines, lines.iloc[[0]].assign(
+            order_line_id='line-4', product_name='Other Name')],
+                             ignore_index=True)
+        with self.assertRaisesRegex(ValueError, 'conflicting_product_dimension'):
+            build_portfolio_marts(conflict, inventory)
+
+    def test_rejects_unsafe_currency_amount_and_timezone_values(self):
+        lines, inventory = sample_inputs()
+        with self.assertRaisesRegex(ValueError, 'unsupported_order_currency'):
+            build_portfolio_marts(lines.assign(currency_code='GBP'), inventory)
+        with self.assertRaisesRegex(ValueError, 'invalid_order_line_amount'):
+            build_portfolio_marts(lines.assign(discount_cents=9_999), inventory)
+        with self.assertRaisesRegex(ValueError, 'order_time_must_include_timezone'):
+            build_portfolio_marts(lines.assign(ordered_at='2026-12-20T10:00:00'), inventory)
+
+    def test_rejects_invalid_or_duplicate_inventory_snapshot(self):
+        lines, inventory = sample_inputs()
+        with self.assertRaisesRegex(ValueError, 'reserved_inventory_exceeds_on_hand'):
+            build_portfolio_marts(lines, inventory.assign(reserved_quantity=99))
+        duplicate = pd.concat([inventory, inventory.iloc[[0]]], ignore_index=True)
+        with self.assertRaisesRegex(ValueError, 'duplicate_inventory_snapshot_grain'):
+            build_portfolio_marts(lines, duplicate)
+
+
+if __name__ == '__main__':
+    unittest.main()

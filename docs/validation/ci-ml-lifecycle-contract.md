@@ -135,11 +135,10 @@ least-privilege assertion. A concurrent push placed `fe0a848` on `origin/main`
 and started run [51927267791](https://github.com/imtarget05/DataForge/actions/runs/51927267791)
 before this session detected it. After the first cancellation request, API
 polling showed attempt 2 in progress; this session did not request a rerun. I
-submitted cancellation again and verified attempt 2 concluded `cancelled`:
-`ml-lifecycle` passed, while `python` was cancelled during requirements
-installation and later steps were skipped. The hosted Gold E2E and full
-workflow therefore have no completed hosted evidence. This session did not
-run a push or workflow-trigger command.
+submitted cancellation again. The run-level conclusion is `cancelled`, but
+the attempt 2 job log shows that installation, 410 unit tests, and the Gold
+step completed before cancellation took effect. The `python` job itself is
+marked failure because the enforced dependency audit found known advisories.
 
 The exact loopback database guard lives in `scripts/gold_ci_isolation.py` so
 its URL identity checks do not import Mage. `tests.test_gold_ci_isolation -v`
@@ -147,3 +146,18 @@ passed **1/1** with synthetic URLs; wrong scheme, host, port, database, user,
 password, missing isolation marker, query and fragment are rejected before
 any database connection. No PostgreSQL service was contacted by this unit
 test.
+
+## Hosted Gold publication and Mage evidence, 26 Dec 2026
+
+The `python` job log in attempt 2 of
+[run 51927267791](https://github.com/imtarget05/DataForge/actions/runs/51927267791)
+at `fe0a848` shows the `Gold publication and Mage pipeline on isolated
+PostgreSQL` step **success**. The fixture used the workflow's ephemeral
+PostgreSQL 16 service and a disposable schema. Mage CLI passed bounded, full,
+delete and delete retry paths. Four separate PostgreSQL writers queued on the
+advisory lock; three committed and the one-cent mismatch rolled back. Replay,
+manifest, source schema rejection and snapshot checks passed. Unit discovery
+was **410/410** and `ml-lifecycle` passed. The full workflow does not pass:
+the dependency audit still reports Mage-chain advisories, and the run-level
+conclusion was cancelled. This proves the synthetic Gold contract on a hosted
+runner, not production scheduler firing, capacity, or RTO/RPO.

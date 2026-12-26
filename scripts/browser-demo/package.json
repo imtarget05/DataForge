@@ -1,0 +1,11 @@
+{
+  "name": "dataforge-public-demo-browser-test",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "test": "node smoke.cjs"
+  },
+  "dependencies": {
+    "playwright": "1.58.2"
+  }
+}

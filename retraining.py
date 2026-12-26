@@ -101,6 +101,33 @@ def _candidate_wape_passes(metrics: dict) -> bool:
 
 def _candidate_feature_contract_is_valid(candidate: dict) -> bool:
     """Require the promoted model's feature schema and temporal cutoffs to be servable."""
+    if candidate.get('model_name') == 'DataForgeDailyDemand':
+        from train_demand_forecast import (CUTOFF_POLICY, FEATURES, FEATURE_VERSION,
+                                           HORIZON_DAYS, TARGET, TARGET_DEFINITION)
+        metrics = candidate.get('metrics')
+        if (not isinstance(metrics, dict) or
+                candidate.get('feature_version') != FEATURE_VERSION or
+                candidate.get('features') != FEATURES or
+                candidate.get('target') != TARGET or
+                candidate.get('target_definition') != TARGET_DEFINITION or
+                candidate.get('horizon_days') != HORIZON_DAYS or
+                candidate.get('cutoff_policy') != CUTOFF_POLICY or
+                type(candidate.get('product_key')) is not int or
+                candidate['product_key'] <= 0):
+            return False
+        try:
+            train_end = date.fromisoformat(metrics['train_end'])
+            test_start = date.fromisoformat(metrics['test_start'])
+            test_end = date.fromisoformat(metrics['test_end'])
+            observed = date.fromisoformat(candidate['last_observed_date'])
+        except (KeyError, TypeError, ValueError, OverflowError):
+            return False
+        return (candidate.get('holdout_start') == test_start.isoformat() and
+                candidate.get('holdout_end') == test_end.isoformat() and
+                test_start == train_end + timedelta(days=1) and
+                test_end == observed and test_end >= test_start)
+    if candidate.get('model_name') != 'DataForgeDailyRevenue':
+        return False
     if (candidate.get('feature_version') != 'daily-revenue-lag-v1' or
             candidate.get('features') != ['day_index', 'day_of_week', 'lag_7', 'weekly_delta']):
         return False
@@ -199,7 +226,9 @@ def promote_candidate(candidate_path: Path, approved_by: str | None,
                     "promotion_expected_alias": expected_alias}
         if acceptance_report_ref is not None:
             promoted['acceptance_report_ref'] = acceptance_report_ref
-        manifest_path = artifacts_dir / "forecast_model.json"
+        manifest_name = ('demand_model.json' if candidate['model_name'] == 'DataForgeDailyDemand'
+                         else 'forecast_model.json')
+        manifest_path = artifacts_dir / manifest_name
         original_manifest = manifest_path.read_bytes() if manifest_path.is_file() else None
         if acceptance_report_ref is not None and candidate_path.read_bytes() != original_candidate:
             raise ValueError('acceptance_report_mismatch')

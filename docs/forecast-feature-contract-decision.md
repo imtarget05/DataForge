@@ -22,7 +22,9 @@ establish actual product launch or retirement dates. This contract is not
 present in the booking CDC source. `train_demand_forecast.py` now trains a
 separate one-product, rolling one-day candidate from a contiguous demand
 series and registers it in MLflow only when it beats seasonal naive on a
-chronological holdout. It has no approved promotion or serving path yet.
+chronological holdout. Promotion plumbing now has an isolated synthetic E2E,
+but no real-data candidate has been approved and there is no demand serving
+route.
 The current source event contract in
 `data_loaders/load_booking_events.py` contains `event_id`, `booking_id`,
 `event_type`, `amount_cents`, `currency_code`, and `event_time`, with event
@@ -40,9 +42,12 @@ target as gross ordered units per product and UTC order day, uses a rolling
 one-day evaluation with a seasonal-naive baseline, and registers to isolated
 MLflow only when it beats that baseline. Its manifest records the target,
 feature cutoff policy, holdout dates and pending-approval status. This is
-candidate evidence only: the same product-line source is not integrated with
-CDC/warehouse history, real labels are not reconciled, and there is no serving
-or promotion route. Do not relabel the revenue model or present
+candidate evidence only. The promotion plumbing has a synthetic-only E2E for
+missing approval, report-digest mismatch, stale alias revision and a successful
+temporary MLflow champion/manifest transition. The same product-line source is
+not integrated with CDC/warehouse history, real labels are not reconciled, and
+there is no demand serving route or real-data approval. Do not relabel the
+revenue model or present
 `paid_bookings` as orders created. Existing revenue training, baseline,
 candidate registration and serving evidence remain valid only for their
 stated revenue target.
@@ -61,6 +66,17 @@ were removed when the test exited. This is reproducible local synthetic
 evidence only. The fixture's smooth weekly pattern and trend do not establish
 quality on real demand, an approved product-line source, serving behavior or
 production promotion criteria.
+
+## Synthetic demand promotion plumbing, 26 Dec 2026
+
+`tests.test_demand_promotion_contract` passed **2/2** and
+`scripts.e2e_demand_promotion` passed with a fresh temporary SQLite-backed
+MLflow registry. The E2E rejected a missing approval and mismatched manifest
+digest, returned a conflict for a stale champion revision, then recorded the
+approved synthetic candidate as champion and wrote `demand_model.json` with an
+audit status of `recorded`. Its artifacts and registry were removed with the
+temporary directory. The reviewer identity and fixture are synthetic test
+inputs; this does not approve a real model or prove a serving route.
 
 ## Booking feature store temporal history
 

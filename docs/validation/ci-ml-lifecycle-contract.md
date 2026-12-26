@@ -51,7 +51,8 @@ environment remains unavailable in this checkout.
 
 To verify the existing units that do not require Mage, SQLGlot, jsonschema or
 packageurl, the available DataForge package paths were combined without
-installing packages. This exact command passed **230/230**:
+installing packages. This exact command passed **239/239** on the current
+checkout:
 
 ```sh
 PYTHONPATH=/private/tmp/df-g03-venv/lib/python3.12/site-packages \
@@ -112,6 +113,12 @@ version in the advisory response. The report is outside the repository at
 `/tmp/dataforge-pip-audit-core-current.json`. `pip check` for this environment
 reported no broken requirements. This temporary core environment is not the
 missing project `.venv`; no package was changed. G06 remains open.
+
+On the existing host Python 3.15.3 environment, the PURL enrichment and CI
+workflow contract tests passed **16/16**. `actionlint .github/workflows/ci.yml`
+also exited 0. These local checks validate SBOM transformation and workflow
+structure; they do not remediate the pinned Mage advisories or replace the
+hosted workflow result.
 
 ## dbt project metadata static recheck, 26 Dec 2026
 

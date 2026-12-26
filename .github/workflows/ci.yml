@@ -170,3 +170,7 @@ jobs:
         env:
           MLFLOW_DISABLE_AGENT_HINT: '1'
         run: python -m scripts.e2e_demand_candidate
+      - name: Daily demand promotion gate in isolated MLflow
+        env:
+          MLFLOW_DISABLE_AGENT_HINT: '1'
+        run: python -m scripts.e2e_demand_promotion

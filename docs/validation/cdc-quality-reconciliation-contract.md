@@ -20,7 +20,7 @@ MLFLOW_DISABLE_AGENT_HINT=1 \
 ```
 
 Result: **15/15 passed**. The curated local contract suite also passed
-**232/232** with the previously documented command in
+**239/239** with the previously documented command in
 [`ci-ml-lifecycle-contract.md`](ci-ml-lifecycle-contract.md). The first run
 of that suite exposed a stale checkout-count assertion in
 `tests.test_ci_workflow_contract`: the current workflow has three checkout
@@ -83,7 +83,7 @@ import boundaries stubbed in memory. Tests use synthetic records and mocked
 database/consumer calls; no broker, database or Mage runtime was started. The
 nesting boundary itself also passed four direct synthetic assertions under the
 available Python 3.12 ML environment. The curated Python 3.12 contract suite
-passed **232/232** after the change. These checks do not prove real Kafka or
+passed **239/239** after the change. These checks do not prove real Kafka or
 Mage behavior.
 
 ## Quarantine/raw coordinate integrity, 26 Dec 2026

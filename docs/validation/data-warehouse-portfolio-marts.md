@@ -43,7 +43,7 @@ catalog lifecycle and point-in-time history contracts.
 
 Because this changes demand grain and fills implicit dates, the publisher
 identity is now `portfolio-star-v2`. The local Python 3.12.13 focused suite
-passed **29/29** across mart construction, Mage adapters, publisher contracts,
+passed **31/31** across mart construction, Mage adapters, publisher contracts,
 dbt reconciliation SQL and authenticated route checks. Building the checked-in
 synthetic fixture returned `PASS` with 16 date, 22 demand, 6 fact and 6 sales
 rows (plus the unchanged customer, product, warehouse and inventory counts).

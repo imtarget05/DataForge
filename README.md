@@ -172,6 +172,10 @@ Successful forecast requests append their validated 14-value history and model v
 
 ### Forecast feature-contract decision
 
+The separate [daily demand candidate contract](docs/validation/data-08-demand-model.md)
+documents its one-day holdout, MLflow approval gate and remaining serving
+work.
+
 The daily revenue trainer intentionally does **not** consume the per-booking `booking-history-v1` contract yet; `--use-booking-history` fails closed until its daily label/cutoff contract is approved. Canonical daily revenue input also fails closed when it contains multiple currencies because the forecast API has no currency selector or FX conversion contract. The forecast target remains `revenue_cents` per `event_date`, with past daily lags; `booking-history-v1` is one row per booking at an `as_of` cutoff and contains paid/cancelled counts, amount/currency and event-age features. Joining those grains now would require an unapproved daily aggregation and could change revenue/cancellation semantics or leak events after a forecast origin. See [`docs/forecast-feature-contract-decision.md`](docs/forecast-feature-contract-decision.md) for the cutoff, holdout and acceptance requirements before integration. DATA-08 remains PARTIAL: the portfolio mart defines dense synthetic daily ordered-unit demand, and an isolated local candidate now beats the seasonal-naive baseline on a rolling one-day holdout. The candidate has no approved real product-line source, real-label reconciliation, serving route or promotion approval. DATA-16 remains PARTIAL; no forecast feature parity or production quality claim is implied.
 
 ## Drift-gated forecast retraining

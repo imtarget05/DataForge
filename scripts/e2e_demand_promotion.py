@@ -1,0 +1,74 @@
+"""Exercise isolated demand approval gates and MLflow alias commit."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from retraining import promote_candidate
+from train_demand_forecast import MODEL_NAME, synthetic_demand_fixture, train_candidate
+
+
+def main() -> int:
+    if os.environ.get('MLFLOW_TRACKING_URI'):
+        raise RuntimeError('demand_promotion_e2e_requires_isolated_tracking')
+    with tempfile.TemporaryDirectory(prefix='dataforge-demand-promotion-') as root:
+        candidate = train_candidate(synthetic_demand_fixture(), Path(root),
+                                    source='synthetic_fixture')
+        path = Path(candidate['candidate_path'])
+        digest = 'sha256:' + hashlib.sha256(path.read_bytes()).hexdigest()
+        if promote_candidate(path, None, None)['status'] != 'awaiting_approval':
+            raise AssertionError('demand_missing_approval_not_blocked')
+        if (Path(root) / 'demand_model.json').exists():
+            raise AssertionError('demand_manifest_written_without_approval')
+        try:
+            promote_candidate(path, 'synthetic-reviewer', None,
+                              acceptance_report_ref='sha256:' + '0' * 64)
+        except ValueError as error:
+            if str(error) != 'acceptance_report_mismatch':
+                raise
+        else:
+            raise AssertionError('demand_digest_mismatch_not_rejected')
+        conflict = promote_candidate(path, 'synthetic-reviewer', '9',
+                                     acceptance_report_ref=digest)
+        if conflict['status'] != 'alias_revision_conflict':
+            raise AssertionError('demand_alias_revision_not_checked')
+        command = subprocess.run(
+            [sys.executable, '-m', 'scripts.promote_demand_candidate', str(path),
+             '--approved-by', 'synthetic-reviewer',
+             '--expected-current-alias', 'none',
+             '--acceptance-report-ref', digest],
+            cwd=Path(__file__).resolve().parents[1], capture_output=True,
+            text=True, timeout=30,
+        )
+        if command.returncode:
+            raise AssertionError('demand_operator_promotion_failed: '
+                                 + command.stderr[-400:])
+        result = json.loads(command.stdout.strip().splitlines()[-1])
+        manifest = json.loads((Path(root) / 'demand_model.json').read_text())
+        if (result['status'] != 'promoted' or result['audit_status'] != 'recorded' or
+                manifest['model_name'] != MODEL_NAME or
+                manifest['promotion_status'] != 'promoted' or
+                manifest['model_version'] != candidate['model_version'] or
+                manifest['acceptance_report_ref'] != digest):
+            raise AssertionError('demand_promotion_state_mismatch')
+        import mlflow
+        client = mlflow.MlflowClient(tracking_uri=manifest['tracking_uri'])
+        alias = client.get_model_version_by_alias(MODEL_NAME, 'champion')
+        if str(alias.version) != str(manifest['model_version']):
+            raise AssertionError('demand_promotion_alias_mismatch')
+        print(json.dumps({
+            'result': 'PASS', 'model_name': MODEL_NAME,
+            'version': manifest['model_version'], 'approval': 'synthetic_fixture',
+            'missing_approval': 'blocked', 'digest_mismatch': 'rejected',
+            'stale_alias': 'conflict', 'audit_status': result['audit_status'],
+        }, sort_keys=True))
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

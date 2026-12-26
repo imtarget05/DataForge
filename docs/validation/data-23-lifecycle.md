@@ -34,6 +34,18 @@ audit event. This verifies the synthetic manifest-gate path on hosted Python
 The overall workflow remains failed at the enforced dependency audit; see the
 [ML lifecycle CI contract](ci-ml-lifecycle-contract.md).
 
+The updated E2E adds a separate training-level case using 210
+synthetic days with a step decline from 1,000 to 500 cents. It expects the
+trainer to reject the evaluated candidate before registry versions or
+candidate artifacts change. A NumPy least-squares fixture-design check
+estimated candidate WAPE 0.184451 versus seasonal-naive WAPE 0.125. The full
+`MLFLOW_DISABLE_AGENT_HINT=1 /private/tmp/dataforge-mlflow3-review/bin/python
+-m scripts.e2e_forecast_retraining` command then exited 0 in the isolated
+Python 3.12 ML environment. It reported `underperforming_training_rejected`,
+`underperforming_registry_unchanged` and `underperforming_outputs_absent` all
+true. The new branch was not part of hosted run 51912257486; hosted CI on this
+change is still required. This remains a synthetic training fixture.
+
 ## MLflow 3.18.2 compatibility, 26 Dec 2026
 
 A fresh isolated Python 3.12 ML environment passed `pip check`, 32 focused tests and the synthetic end-to-end forecast rollback drill with the updated `requirements-ml.txt`. The drill verified approved version 1, approved version 2, rejected digest and restoration of version 1. This does not verify the Mage scheduler or the full core dependency set. Hosted CI and audit results for the changed pin must be checked separately.

@@ -70,6 +70,37 @@ def main() -> int:
         candidate_path = Path(candidate['candidate_path'])
         mlflow.set_tracking_uri(tracking_uri)
         client = MlflowClient()
+
+        underperforming_artifacts = artifacts / 'underperforming-training'
+        underperforming_frame = pd.DataFrame({
+            'event_date': pd.date_range('2025-01-01', periods=210),
+            'revenue_cents': [1000] * 168 + [500] * 42,
+        })
+        registered_versions_before = sorted(
+            (version.version, version.run_id)
+            for version in client.search_model_versions(
+                "name='DataForgeDailyRevenue'"))
+        underperforming_training_rejected = False
+        try:
+            run_candidate_retraining(
+                'drift', underperforming_frame, underperforming_artifacts)
+        except RuntimeError as error:
+            underperforming_training_rejected = str(error).startswith(
+                'Candidate did not beat seasonal naive; refusing registration:')
+        registered_versions_after = sorted(
+            (version.version, version.run_id)
+            for version in client.search_model_versions(
+                "name='DataForgeDailyRevenue'"))
+        underperforming_outputs_absent = (
+            not (underperforming_artifacts / 'forecast_metrics.json').exists() and
+            not (underperforming_artifacts / 'forecast_model.json').exists() and
+            not list((underperforming_artifacts / 'candidates').glob('*.json'))
+        )
+        if (not underperforming_training_rejected or
+                registered_versions_after != registered_versions_before or
+                not underperforming_outputs_absent):
+            raise RuntimeError('underperforming_training_gate_failed')
+
         before_approval = champion_version(client)
         pending = promote_candidate(candidate_path, None, before_approval)
         after_missing_approval = champion_version(client)
@@ -117,6 +148,10 @@ def main() -> int:
         output = {
             'result': 'PASS', 'injected_drift_status': result['drift_status'],
             'labeled_rows': result['labeled_rows'], 'candidate_version': candidate['model_version'],
+            'underperforming_training_rejected': underperforming_training_rejected,
+            'underperforming_registry_unchanged': (
+                registered_versions_after == registered_versions_before),
+            'underperforming_outputs_absent': underperforming_outputs_absent,
             'feature_version': candidate.get('feature_version'),
             'promoted_feature_version': promoted_manifest.get('feature_version'),
             'promoted_cutoffs_match_candidate': all(
@@ -138,6 +173,9 @@ def main() -> int:
             'audit_events': len((artifacts / 'model_promotion_audit.jsonl').read_text().splitlines()),
         }
         passed = (result['status'] == 'pending_approval' and output['candidate_improved_baseline']
+                  and underperforming_training_rejected
+                  and output['underperforming_registry_unchanged']
+                  and underperforming_outputs_absent
                   and output['feature_version'] == 'daily-revenue-lag-v1'
                   and output['promoted_feature_version'] == output['feature_version']
                   and output['promoted_cutoffs_match_candidate']

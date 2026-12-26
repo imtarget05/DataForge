@@ -12,7 +12,7 @@ if 'data_exporter' not in globals():
     from mage_ai.data_preparation.decorators import data_exporter
 
 
-CONTRACT_VERSION = 'portfolio-star-v1'
+CONTRACT_VERSION = 'portfolio-star-v2'
 SCHEMA = 'dataforge_portfolio'
 TABLES = (
     'dim_date', 'dim_product', 'dim_customer', 'dim_warehouse',

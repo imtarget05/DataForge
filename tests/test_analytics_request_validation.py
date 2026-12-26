@@ -1035,7 +1035,7 @@ class AnalyticsRequestValidationTests(unittest.TestCase):
         self.assertEqual(status, '200 OK')
         self.assertEqual(json.loads(body), {
             'dataset': 'sales_performance', 'rows': rows,
-            'contract_version': 'portfolio-star-v1'})
+            'contract_version': 'portfolio-star-v2'})
         query.assert_called_once_with('sales_performance', 10)
 
     def test_portfolio_mart_route_rejects_unauthorized_request_before_database(self):

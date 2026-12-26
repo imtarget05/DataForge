@@ -57,10 +57,10 @@ def _verify_authenticated_api(url: str) -> None:
             raise AssertionError(f'portfolio_api_auth_bypass: {denied}')
         for dataset, expected_rows in (
                 ('sales_performance', 6), ('customer_analytics', 4),
-                ('demand_daily', 5), ('inventory_snapshot', 4)):
+                ('demand_daily', 22), ('inventory_snapshot', 4)):
             status, payload = request(dataset, 'synthetic-ci-token')
             if (status != '200 OK' or payload.get('dataset') != dataset or
-                    payload.get('contract_version') != 'portfolio-star-v1' or
+                    payload.get('contract_version') != 'portfolio-star-v2' or
                     len(payload.get('rows', [])) != expected_rows):
                 raise AssertionError(f'portfolio_api_snapshot_mismatch: {dataset}: {status}: {payload}')
         rejected, _ = request('not_a_mart', 'synthetic-ci-token')
@@ -80,7 +80,7 @@ def _verify_reconciliation_sql(url: str) -> None:
         for name in names:
             sql = (ROOT / 'dbt' / 'tests' / name).read_text()
             for table in (
-                    'current_fact_sales_order_line', 'current_mart_sales_performance',
+                    'current_dim_date', 'current_fact_sales_order_line', 'current_mart_sales_performance',
                     'current_mart_customer_analytics', 'current_mart_demand_daily'):
                 sql = sql.replace("{{ source('portfolio', '" + table + "') }}",
                                   f'{SCHEMA}.{table}')
@@ -126,8 +126,8 @@ def main() -> int:
                 if completed.returncode:
                     raise RuntimeError(f'portfolio_mage_run_{attempt}_failed: '
                                        + (completed.stdout + completed.stderr)[-2000:])
-                expected = ((1, (6, 3350), 6, 5, 4) if attempt < 3
-                            else (2, (6, 3400), 6, 5, 4))
+                expected = ((1, (6, 3350), 6, 22, 4) if attempt < 3
+                            else (2, (6, 3400), 6, 22, 4))
                 actual = _snapshot(url)
                 if actual != expected:
                     raise AssertionError(f'portfolio_mart_snapshot_mismatch: {actual!r}')

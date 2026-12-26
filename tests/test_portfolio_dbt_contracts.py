@@ -17,6 +17,7 @@ from tests.test_portfolio_marts import sample_inputs
 
 ROOT = Path(__file__).resolve().parents[1]
 E2E_SOURCE_TABLES = {
+    'current_dim_date',
     'current_fact_sales_order_line',
     'current_mart_sales_performance',
     'current_mart_customer_analytics',
@@ -34,6 +35,7 @@ CONTRACTS = {
         'mutation': ('current_mart_customer_analytics', 'paid_revenue_cents'),
     },
     'portfolio_demand_reconciles_to_sales.sql': {
+        'current_dim_date': 'current_dim_date',
         'current_mart_sales_performance': 'current_mart_sales_performance',
         'current_mart_demand_daily': 'current_mart_demand_daily',
         'mutation': ('current_mart_demand_daily', 'ordered_units'),
@@ -63,6 +65,16 @@ def _insert_frame(connection: sqlite3.Connection, name: str, frame: pd.DataFrame
         f'INSERT INTO "{name}" VALUES ({placeholders})', records)
 
 
+def _sample_marts_with_zero_demand_day():
+    lines, inventory = sample_inputs()
+    later_order = lines.iloc[[0]].copy()
+    later_order['order_id'] = 'order-4'
+    later_order['order_line_id'] = 'line-4'
+    later_order['ordered_at'] = '2026-12-23T12:00:00Z'
+    lines = pd.concat([lines, later_order], ignore_index=True)
+    return build_portfolio_marts(lines, inventory)
+
+
 def _render_test(filename: str) -> str:
     template = (ROOT / 'dbt/tests' / filename).read_text()
     for table_name in sorted(E2E_SOURCE_TABLES):
@@ -80,6 +92,7 @@ class PortfolioDbtContractTests(unittest.TestCase):
         self.assertEqual(portfolio['schema'], 'dataforge_portfolio')
         tables = {table['name']: table for table in portfolio['tables']}
         self.assertEqual(set(tables), {
+            'current_dim_date',
             'current_fact_sales_order_line', 'current_mart_sales_performance',
             'current_mart_customer_analytics', 'current_mart_demand_daily',
             'current_mart_inventory_snapshot',
@@ -100,10 +113,9 @@ class PortfolioDbtContractTests(unittest.TestCase):
                     self.assertIn(name, E2E_SOURCE_TABLES)
 
     def test_all_portfolio_reconciliations_pass_on_synthetic_builder_output(self):
-        lines, inventory = sample_inputs()
-        marts = build_portfolio_marts(lines, inventory)
+        marts = _sample_marts_with_zero_demand_day()
         with closing(sqlite3.connect(':memory:')) as connection:
-            for name in ('fact_sales_order_line', 'mart_sales_performance',
+            for name in ('dim_date', 'fact_sales_order_line', 'mart_sales_performance',
                          'mart_customer_analytics', 'mart_demand_daily'):
                 table_name = ('current_fact_sales_order_line' if name == 'fact_sales_order_line'
                               else 'current_' + name)
@@ -113,11 +125,10 @@ class PortfolioDbtContractTests(unittest.TestCase):
                     self.assertEqual(connection.execute(_render_test(filename)).fetchall(), [])
 
     def test_each_portfolio_reconciliation_fails_when_its_mart_is_corrupted(self):
-        lines, inventory = sample_inputs()
-        marts = build_portfolio_marts(lines, inventory)
+        marts = _sample_marts_with_zero_demand_day()
         for filename, contract in CONTRACTS.items():
             with self.subTest(contract=filename), closing(sqlite3.connect(':memory:')) as connection:
-                for name in ('fact_sales_order_line', 'mart_sales_performance',
+                for name in ('dim_date', 'fact_sales_order_line', 'mart_sales_performance',
                              'mart_customer_analytics', 'mart_demand_daily'):
                     table_name = ('current_fact_sales_order_line' if name == 'fact_sales_order_line'
                                   else 'current_' + name)
@@ -128,6 +139,17 @@ class PortfolioDbtContractTests(unittest.TestCase):
                     'WHERE rowid = (SELECT min(rowid) FROM "' + table + '")')
                 failures = connection.execute(_render_test(filename)).fetchall()
                 self.assertTrue(failures)
+
+    def test_demand_reconciliation_detects_missing_zero_day(self):
+        marts = _sample_marts_with_zero_demand_day()
+        with closing(sqlite3.connect(':memory:')) as connection:
+            for name in ('dim_date', 'mart_sales_performance', 'mart_demand_daily'):
+                _insert_frame(connection, 'current_' + name, marts[name])
+            contract = _render_test('portfolio_demand_reconciles_to_sales.sql')
+            self.assertEqual(connection.execute(contract).fetchall(), [])
+            connection.execute(
+                'DELETE FROM current_mart_demand_daily WHERE ordered_units=0')
+            self.assertTrue(connection.execute(contract).fetchall())
 
 
 if __name__ == '__main__':

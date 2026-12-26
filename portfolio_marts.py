@@ -25,6 +25,7 @@ INVENTORY_COLUMNS = {
 SUPPORTED_CURRENCIES = {'USD', 'EUR'}
 SUPPORTED_ORDER_STATUSES = {'paid', 'cancelled'}
 MAX_INTEGER = 2**63 - 1
+MAX_DENSE_DEMAND_ROWS = 1_000_000
 
 
 def _require_columns(frame: pd.DataFrame, required: set[str], code: str) -> pd.DataFrame:
@@ -74,7 +75,10 @@ def build_portfolio_marts(order_lines: pd.DataFrame,
     - paid line revenue is quantity * unit price - discount; cancelled lines
       contribute zero revenue and zero paid units.
     - demand is gross quantity ordered on the original order date. A later
-      cancellation does not erase the demand signal.
+      cancellation does not erase the demand signal. Each product gets one
+      daily row from its first through last observed order date; missing dates
+      inside that observed window have zero units and orders. Product lifecycle
+      dates are not inferred from order history.
     - all money aggregates retain currency in their grain; no implicit FX.
     - inventory is an on-hand snapshot, with available = on-hand - reserved.
     """
@@ -167,7 +171,19 @@ def build_portfolio_marts(order_lines: pd.DataFrame,
     warehouse_ids = set(facts.warehouse_id) | set(inventory_fact.warehouse_id)
     warehouses = pd.DataFrame({'warehouse_id': sorted(warehouse_ids)})
     warehouses.insert(0, 'warehouse_key', range(1, len(warehouses) + 1))
-    date_keys = set(facts.order_date) | set(inventory_fact.date_key)
+    active_product_dates = set()
+    dense_demand_rows = 0
+    for _, product_rows in facts.groupby('product_id', sort=False):
+        first_order_date = min(product_rows.order_date)
+        last_order_date = max(product_rows.order_date)
+        dense_demand_rows += (last_order_date - first_order_date).days + 1
+        if dense_demand_rows > MAX_DENSE_DEMAND_ROWS:
+            raise ValueError('portfolio_demand_dense_window_too_large')
+        active_product_dates.update(
+            timestamp.date() for timestamp in pd.date_range(
+                first_order_date, last_order_date, freq='D'))
+    date_keys = (set(facts.order_date) | set(inventory_fact.date_key) |
+                 active_product_dates)
     dates = sorted(date_keys)
     dates_frame = pd.DataFrame({'date_key': dates})
     dates_frame['calendar_year'] = dates_frame.date_key.map(lambda value: value.year)
@@ -232,12 +248,24 @@ def build_portfolio_marts(order_lines: pd.DataFrame,
     customer[['paid_orders', 'paid_lines', 'paid_revenue_cents']] = customer[
         ['paid_orders', 'paid_lines', 'paid_revenue_cents']].fillna(0).astype('int64')
 
-    demand = facts.groupby(
+    observed_demand = facts.groupby(
         ['order_date', 'product_key'], as_index=False,
     ).agg(
         ordered_units=('quantity', 'sum'),
         distinct_orders=('order_id', 'nunique'),
     ).rename(columns={'order_date': 'date_key'})
+    active_product_windows = []
+    for product_key, product_rows in facts.groupby('product_key', sort=True):
+        first_order_date = min(product_rows.order_date)
+        last_order_date = max(product_rows.order_date)
+        active_product_windows.extend(
+            {'date_key': timestamp.date(), 'product_key': int(product_key)}
+            for timestamp in pd.date_range(first_order_date, last_order_date, freq='D'))
+    demand = pd.DataFrame(active_product_windows).merge(
+        observed_demand, on=['date_key', 'product_key'], how='left',
+        validate='one_to_one')
+    demand[['ordered_units', 'distinct_orders']] = demand[
+        ['ordered_units', 'distinct_orders']].fillna(0).astype('int64')
 
     if set(inventory_fact.product_id) - set(products.product_id):
         raise ValueError('unknown_inventory_product')

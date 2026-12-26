@@ -1953,7 +1953,7 @@ $('portfolio-dataset').addEventListener('change',loadPortfolio);
             dataset, limit = _portfolio_mart_query_params(environ.get('QUERY_STRING', ''))
             rows = _portfolio_mart_rows(dataset, limit)
             body = json.dumps({'dataset': dataset, 'rows': rows,
-                               'contract_version': 'portfolio-star-v1'},
+                               'contract_version': 'portfolio-star-v2'},
                               default=str, allow_nan=False).encode()
         except ValueError as error:
             if str(error) == 'unknown_portfolio_dataset':

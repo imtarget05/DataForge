@@ -134,6 +134,12 @@ sources:
       classification: internal
       retention: 90d
     tables:
+      - name: current_dim_date
+        meta:
+          owner: analytics-engineering
+          classification: internal
+          retention: 90d
+          grain: date_key
       - name: current_fact_sales_order_line
         meta:
           owner: analytics-engineering

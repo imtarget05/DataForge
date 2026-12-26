@@ -48,6 +48,14 @@ def sample_inputs():
 
 
 class PortfolioMartTests(unittest.TestCase):
+    def test_dense_demand_window_is_bounded_before_materialization(self):
+        from unittest.mock import patch
+
+        lines, inventory = sample_inputs()
+        with patch('portfolio_marts.MAX_DENSE_DEMAND_ROWS', 1), \
+                self.assertRaisesRegex(ValueError, 'portfolio_demand_dense_window_too_large'):
+            build_portfolio_marts(lines, inventory)
+
     def test_builds_unique_star_fact_and_currency_scoped_sales_mart(self):
         lines, inventory = sample_inputs()
         marts = build_portfolio_marts(lines, inventory)
@@ -74,6 +82,24 @@ class PortfolioMartTests(unittest.TestCase):
                      (demand.product_key == product_key)].iloc[0]
         self.assertEqual(row.ordered_units, 5)
         self.assertEqual(row.distinct_orders, 2)
+
+    def test_demand_materializes_zero_days_inside_observed_product_window(self):
+        lines, inventory = sample_inputs()
+        later_order = lines.iloc[[0]].copy()
+        later_order['order_id'] = 'order-4'
+        later_order['order_line_id'] = 'line-4'
+        later_order['ordered_at'] = '2026-12-23T12:00:00Z'
+        lines = pd.concat([lines, later_order], ignore_index=True)
+        marts = build_portfolio_marts(lines, inventory)
+        product_key = marts['dim_product'].loc[
+            marts['dim_product'].product_id == 'product-a', 'product_key'].item()
+        demand = marts['mart_demand_daily']
+        product_demand = demand[demand.product_key == product_key].sort_values('date_key')
+        self.assertEqual(product_demand.date_key.astype(str).tolist(), [
+            '2026-12-21', '2026-12-22', '2026-12-23'])
+        zero_day = product_demand[product_demand.date_key.astype(str) == '2026-12-22'].iloc[0]
+        self.assertEqual(zero_day.ordered_units, 0)
+        self.assertEqual(zero_day.distinct_orders, 0)
 
     def test_customer_and_inventory_marts_preserve_currency_and_snapshot_grain(self):
         lines, inventory = sample_inputs()

@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 import unittest
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from train_demand_forecast import (
-    FEATURES, demand_feature_rows, evaluate_demand, load_demand_mart,
+    CUTOFF_POLICY, FEATURES, HORIZON_DAYS, TARGET, TARGET_DEFINITION,
+    demand_feature_rows, evaluate_demand, load_demand_mart,
     prepare_demand_frame, synthetic_demand_fixture,
 )
 
@@ -17,8 +18,22 @@ class DemandForecastTests(unittest.TestCase):
         metrics, model, holdout = evaluate_demand(synthetic_demand_fixture())
         self.assertLess(metrics['train_end'], metrics['test_start'])
         self.assertGreaterEqual(metrics['test_rows'], 7)
+        self.assertEqual(metrics['test_end'],
+                         (date.fromisoformat(metrics['test_start']) +
+                          timedelta(days=metrics['test_rows'] - 1)).isoformat())
         self.assertLess(metrics['candidate_wape'], metrics['baseline_wape'])
         self.assertEqual(len(model.predict(holdout[FEATURES])), metrics['test_rows'])
+
+    def test_target_horizon_and_feature_cutoff_contract(self):
+        metrics, _, _ = evaluate_demand(synthetic_demand_fixture())
+        self.assertEqual(TARGET, 'ordered_units')
+        self.assertEqual(TARGET_DEFINITION,
+                         'gross_ordered_units_per_product_utc_day')
+        self.assertEqual(HORIZON_DAYS, 1)
+        self.assertEqual(CUTOFF_POLICY,
+                         'features_use_complete_days_before_target_date')
+        self.assertLess(metrics['train_end'], metrics['test_start'])
+        self.assertLessEqual(metrics['test_start'], metrics['test_end'])
 
     def test_feature_row_uses_only_past_labels(self):
         original = prepare_demand_frame(synthetic_demand_fixture())

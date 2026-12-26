@@ -7,7 +7,8 @@ import tempfile
 from pathlib import Path
 
 from train_demand_forecast import (
-    MODEL_NAME, FEATURE_VERSION, synthetic_demand_fixture, train_candidate,
+    CUTOFF_POLICY, FEATURES, HORIZON_DAYS, MODEL_NAME, FEATURE_VERSION,
+    TARGET, TARGET_DEFINITION, synthetic_demand_fixture, train_candidate,
 )
 
 
@@ -22,6 +23,13 @@ def main() -> int:
             raise AssertionError('demand_candidate_manifest_mismatch')
         if (manifest['model_name'] != MODEL_NAME or
                 manifest['feature_version'] != FEATURE_VERSION or
+                manifest['features'] != FEATURES or
+                manifest['target'] != TARGET or
+                manifest['target_definition'] != TARGET_DEFINITION or
+                manifest['horizon_days'] != HORIZON_DAYS or
+                manifest['cutoff_policy'] != CUTOFF_POLICY or
+                manifest['holdout_start'] != manifest['metrics']['test_start'] or
+                manifest['holdout_end'] != manifest['metrics']['test_end'] or
                 manifest['promotion_status'] != 'pending_approval' or
                 manifest['metrics']['candidate_wape'] >=
                 manifest['metrics']['baseline_wape']):

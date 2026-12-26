@@ -26,6 +26,10 @@ from train_forecast import wape
 MODEL_NAME = 'DataForgeDailyDemand'
 FEATURE_VERSION = 'daily-demand-lag-v1'
 FEATURES = ['day_index', 'day_of_week', 'lag_1', 'lag_7', 'weekly_delta']
+TARGET = 'ordered_units'
+TARGET_DEFINITION = 'gross_ordered_units_per_product_utc_day'
+HORIZON_DAYS = 1
+CUTOFF_POLICY = 'features_use_complete_days_before_target_date'
 MIN_DAYS = 60
 MAX_INTEGER = 2**63 - 1
 
@@ -107,6 +111,7 @@ def evaluate_demand(frame: pd.DataFrame) -> tuple[dict, LinearRegression, pd.Dat
         'test_rows': int(len(holdout)),
         'train_end': training.date_key.max().isoformat(),
         'test_start': holdout.date_key.min().isoformat(),
+        'test_end': holdout.date_key.max().isoformat(),
     }
     return metrics, model, holdout
 
@@ -160,6 +165,8 @@ def train_candidate(frame: pd.DataFrame, artifacts_dir: Path,
             'model': 'LinearRegression', 'product_key': int(normalized.product_key.iloc[0]),
             'dataset_sha256': digest, 'source': source,
             'feature_version': FEATURE_VERSION, 'evaluation': 'rolling_one_day',
+            'target': TARGET, 'target_definition': TARGET_DEFINITION,
+            'horizon_days': HORIZON_DAYS, 'cutoff_policy': CUTOFF_POLICY,
         })
         mlflow.log_metrics({key: value for key, value in metrics.items()
                             if isinstance(value, (int, float))})
@@ -177,7 +184,11 @@ def train_candidate(frame: pd.DataFrame, artifacts_dir: Path,
             'tracking_uri': tracking_uri, 'dataset_sha256': digest,
             'source': source, 'product_key': int(normalized.product_key.iloc[0]),
             'feature_version': FEATURE_VERSION, 'features': FEATURES,
+            'target': TARGET, 'target_definition': TARGET_DEFINITION,
+            'horizon_days': HORIZON_DAYS, 'cutoff_policy': CUTOFF_POLICY,
             'evaluation': 'rolling_one_day', 'metrics': metrics,
+            'holdout_start': metrics['test_start'],
+            'holdout_end': metrics['test_end'],
             'promotion_status': 'pending_approval',
         }
         path = artifacts_dir / 'candidates' / f'{run.info.run_id}.json'

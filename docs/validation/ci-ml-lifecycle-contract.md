@@ -137,8 +137,9 @@ before this session detected it. After the first cancellation request, API
 polling showed attempt 2 in progress; this session did not request a rerun. I
 submitted cancellation again. The run-level conclusion is `cancelled`, but
 the attempt 2 job log shows that installation, 410 unit tests, and the Gold
-step completed before cancellation took effect. The `python` job itself is
-marked failure because the enforced dependency audit found known advisories.
+step completed despite the cancellation request. The dependency audit step
+failed because it found known advisories; the `python` job and run-level
+conclusions are `cancelled`.
 
 The loopback database guard and schema cleanup orchestration live in
 `scripts/gold_ci_isolation.py` so their contracts do not import Mage.

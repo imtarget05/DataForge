@@ -30,6 +30,12 @@ Using the tools already present on the host, `actionlint
 tests.test_ci_workflow_contract -q` passed 4/4. No workflow was changed and no
 hosted job was triggered by this recheck.
 
+The workflow's Python compile scope also passed locally:
+`/private/tmp/dataforge-mlflow3-review/bin/python -m compileall -q
+analytics_server.py booking_feature_dataset.py daily_forecast_features.py
+retraining.py train_forecast.py train_fraud_model.py scripts data_exporters
+data_loaders infra transformers tests` exited 0.
+
 `MLFLOW_DISABLE_AGENT_HINT=1 /private/tmp/dataforge-mlflow3-review/bin/python
 -m unittest discover -s tests -v` was also attempted in that ML-only
 environment. It exited nonzero after 269 tests: 20 failures and 17 errors.

@@ -204,14 +204,19 @@ def main() -> int:
     source.add_argument('--synthetic-fixture', action='store_true')
     source.add_argument('--input', type=Path)
     source.add_argument('--database-url')
-    parser.add_argument('--product-key', type=int, default=1)
+    parser.add_argument('--product-key', type=int)
     parser.add_argument('--artifacts-dir', type=Path, required=True)
     args = parser.parse_args()
     if args.synthetic_fixture:
-        frame, label = synthetic_demand_fixture(product_key=args.product_key), 'synthetic_fixture'
+        frame, label = synthetic_demand_fixture(
+            product_key=args.product_key if args.product_key is not None else 1), 'synthetic_fixture'
     elif args.input:
         frame, label = pd.read_csv(args.input), 'csv_input'
+        if args.product_key is not None and set(frame.get('product_key', [])) != {args.product_key}:
+            parser.error('--product-key does not match the CSV product')
     else:
+        if args.product_key is None:
+            parser.error('--product-key is required with --database-url')
         frame, label = load_demand_mart(args.database_url, args.product_key), 'portfolio_mart'
     print(json.dumps(train_candidate(frame, args.artifacts_dir, source=label), indent=2))
     return 0

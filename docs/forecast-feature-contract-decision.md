@@ -16,8 +16,13 @@ order/product demand. The implemented candidate forecasts `revenue_cents`, so
 its current metrics establish revenue forecasting only; they do not establish
 the named demand target. A separate synthetic order-line mart contract now
 defines booked demand as gross line quantity per UTC order date and product,
-including cancelled lines, in `portfolio_marts.py`. That contract is not
-present in the booking CDC source and has no model training or serving path.
+including cancelled lines. Contract v2 materializes zero-demand dates between
+each product's first and last observed order dates. Those bounds do not
+establish actual product launch or retirement dates. This contract is not
+present in the booking CDC source. `train_demand_forecast.py` now trains a
+separate one-product, rolling one-day candidate from a contiguous demand
+series and registers it in MLflow only when it beats seasonal naive on a
+chronological holdout. It has no approved promotion or serving path yet.
 The current source event contract in
 `data_loaders/load_booking_events.py` contains `event_id`, `booking_id`,
 `event_type`, `amount_cents`, `currency_code`, and `event_time`, with event
@@ -30,15 +35,32 @@ on that date. A later cancellation can move a booking to a different date and
 remove it from the paid count. The synthetic revenue fixture cannot supply
 missing demand labels.
 
-DATA-08 remains **PARTIAL**. The synthetic contract defines the demand unit,
-event date and cancellation policy for local fixture rows, but the same
-product-line source is not integrated with the CDC/warehouse history, a
-forecast horizon and point-in-time label set have not been trained, and there
-is no demand baseline, registered candidate or serving route. Any integrated
-labels still need time-aligned history and reconciliation to an approved
-source. Do not relabel the revenue model or present `paid_bookings` as orders
-created. Existing revenue training, baseline, candidate registration and
-serving evidence remain valid only for their stated revenue target.
+DATA-08 remains **PARTIAL**. A local-only synthetic candidate now defines the
+target as gross ordered units per product and UTC order day, uses a rolling
+one-day evaluation with a seasonal-naive baseline, and registers to isolated
+MLflow only when it beats that baseline. Its manifest records the target,
+feature cutoff policy, holdout dates and pending-approval status. This is
+candidate evidence only: the same product-line source is not integrated with
+CDC/warehouse history, real labels are not reconciled, and there is no serving
+or promotion route. Do not relabel the revenue model or present
+`paid_bookings` as orders created. Existing revenue training, baseline,
+candidate registration and serving evidence remain valid only for their
+stated revenue target.
+
+## Synthetic demand candidate verification, 26 Dec 2026
+
+On the local Python 3.12.13 ML environment, `tests.test_demand_forecast`
+passed **10/10** and `scripts.e2e_demand_candidate` passed using its deterministic
+120-day, one-product synthetic fixture and a fresh temporary SQLite-backed
+MLflow registry. The rolling one-day holdout spans 2026-04-09 through
+2026-04-30 (22 targets); seasonal-naive WAPE was **3.00%** and candidate WAPE
+was **0.45%**. The E2E verified the registry version against the run ID and
+checked the manifest's target, horizon, feature cutoff and holdout bounds.
+Promotion remained `pending_approval`; the temporary registry and artifacts
+were removed when the test exited. This is reproducible local synthetic
+evidence only. The fixture's smooth weekly pattern and trend do not establish
+quality on real demand, an approved product-line source, serving behavior or
+production promotion criteria.
 
 ## Booking feature store temporal history
 

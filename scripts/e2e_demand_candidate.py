@@ -42,6 +42,11 @@ def main() -> int:
         print(json.dumps({
             'result': 'PASS', 'model_name': MODEL_NAME,
             'model_version': manifest['model_version'],
+            'target': manifest['target'],
+            'target_definition': manifest['target_definition'],
+            'horizon_days': manifest['horizon_days'],
+            'holdout_start': manifest['holdout_start'],
+            'holdout_end': manifest['holdout_end'],
             'baseline_wape': manifest['metrics']['baseline_wape'],
             'candidate_wape': manifest['metrics']['candidate_wape'],
             'promotion_status': manifest['promotion_status'],

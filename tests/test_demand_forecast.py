@@ -1,9 +1,12 @@
 """Temporal and source contracts for the daily ordered-unit candidate."""
 from __future__ import annotations
 
+import io
 import unittest
+from contextlib import redirect_stderr
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import MagicMock, patch
 
 from train_demand_forecast import (
@@ -95,6 +98,33 @@ class DemandForecastTests(unittest.TestCase):
                     self.assertRaisesRegex(ValueError, 'invalid_demand_source'):
                 load_demand_mart('postgresql://synthetic-unused', product_key)
             connect.assert_not_called()
+
+    def test_database_cli_requires_product_key_before_read(self):
+        from train_demand_forecast import main
+        with patch('sys.argv', ['train_demand_forecast', '--database-url',
+                                'postgresql://synthetic-unused', '--artifacts-dir',
+                                '/unused-demand-artifacts']), \
+                patch('train_demand_forecast.load_demand_mart') as reader, \
+                self.assertRaises(SystemExit) as raised, \
+                redirect_stderr(io.StringIO()):
+            main()
+        self.assertEqual(raised.exception.code, 2)
+        reader.assert_not_called()
+
+    def test_csv_cli_rejects_mismatched_product_key_before_training(self):
+        from train_demand_forecast import main
+        with TemporaryDirectory(prefix='dataforge-demand-cli-') as directory:
+            csv_path = Path(directory) / 'demand.csv'
+            synthetic_demand_fixture(product_key=7).to_csv(csv_path, index=False)
+            with patch('sys.argv', ['train_demand_forecast', '--input', str(csv_path),
+                                    '--product-key', '8', '--artifacts-dir',
+                                    str(Path(directory) / 'artifacts')]), \
+                    patch('train_demand_forecast.train_candidate') as train, \
+                    self.assertRaises(SystemExit) as raised, \
+                    redirect_stderr(io.StringIO()):
+                main()
+            self.assertEqual(raised.exception.code, 2)
+            train.assert_not_called()
 
     def test_underperforming_candidate_is_rejected_before_mlflow_registration(self):
         from train_demand_forecast import train_candidate

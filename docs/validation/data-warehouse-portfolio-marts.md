@@ -30,6 +30,30 @@ CSV files from checked synthetic fixtures. The later publisher section records
 separate Mage/PostgreSQL evidence. No fixture or hosted test connects these
 product-line rows to verified CommerceX source data.
 
+## Dense daily demand target, contract v2
+
+The demand mart now materializes one row for every product/date from that
+product's first through last observed UTC order date. Missing dates within
+that interval carry zero `ordered_units` and `distinct_orders`; cancelled
+lines still contribute gross ordered quantity. The observed interval is not a
+product lifecycle: the builder does not infer launch, retirement or inventory
+availability outside those order dates. This dense target is suitable for
+synthetic chronological evaluation, while a real demand source still needs
+catalog lifecycle and point-in-time history contracts.
+
+Because this changes demand grain and fills implicit dates, the publisher
+identity is now `portfolio-star-v2`. The local Python 3.12.13 focused suite
+passed **29/29** across mart construction, Mage adapters, publisher contracts,
+dbt reconciliation SQL and authenticated route checks. Building the checked-in
+synthetic fixture returned `PASS` with 16 date, 22 demand, 6 fact and 6 sales
+rows (plus the unchanged customer, product, warehouse and inventory counts).
+Hosted [run 51960948528](https://github.com/imtarget05/DataForge/actions/runs/51960948528)
+at `233d9eb` passed **466/466** unit tests and the isolated PostgreSQL
+Mage publication/replay/version-change step, including the authenticated API
+and SQL reconciliation on the dense v2 mart. The disposable MLflow demand
+candidate drill passed. The workflow remains red at the Mage dependency
+audit, which reports 266 known vulnerabilities in 12 packages.
+
 Hosted [DataForge run 51944514536](https://github.com/imtarget05/DataForge/actions/runs/51944514536)
 at `ae3fc37` passed **435/435** Python unit tests, including the eight mart
 contract tests. The isolated PostgreSQL Gold/Mage fixture, ML lifecycle and
@@ -103,8 +127,20 @@ the DataForge Mage/PostgreSQL path, but there is no verified order-line source
 or reconciliation against real CommerceX data.
 DATA-07 remains **PARTIAL**: the authenticated BI route read a published
 snapshot in hosted CI, but the dashboard has not been exercised against a
-deployed warehouse or real order-line source. DATA-08 now has a defined synthetic target of
-gross booked units per UTC order date and product, including cancelled lines;
-it remains **PARTIAL** because no demand model, chronological benchmark,
-MLflow candidate or serving contract exists for that target. The existing
-revenue model remains separate.
+deployed warehouse or real order-line source. DATA-08 now has a dense
+synthetic target of gross booked units per UTC order date and product,
+including cancelled lines and zero-demand dates within the observed product
+interval. An isolated synthetic LinearRegression candidate was evaluated
+chronologically against a seasonal-naive baseline and registered in temporary
+local MLflow state with promotion pending. Its manifest declares gross ordered
+units, a one-day rolling horizon, past-only feature cutoff and holdout date
+bounds. Hosted [run 51949610990](https://github.com/imtarget05/DataForge/actions/runs/51949610990)
+passed 462 unit tests and the disposable MLflow candidate drill: synthetic
+baseline WAPE 3.00%, candidate WAPE 0.45%, with the registered version left
+`pending_approval`. DATA-08 remains **PARTIAL** because the candidate has no approved real
+product-line source, real-label reconciliation, serving route or promotion
+evidence. The existing revenue model remains separate. The hosted portfolio
+run recorded above exercised the earlier v1 sparse contract; the v2 hosted
+run is linked in the dense demand section above. Neither hosted run establishes
+real product demand accuracy, deployment persistence or a public full-stack
+demo.

@@ -20,6 +20,21 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class PortfolioMartPipelineContractTests(unittest.TestCase):
+    def test_mage_exec_without_file_resolves_project_fixtures(self):
+        for module_name, loader_name, expected_rows in (
+                ('load_portfolio_order_lines', 'load_portfolio_order_lines', 6),
+                ('load_portfolio_inventory_snapshots',
+                 'load_portfolio_inventory_snapshots', 4)):
+            source = ROOT / 'data_loaders' / f'{module_name}.py'
+            namespace = {'__name__': 'mage_block', 'data_loader': lambda function: function,
+                         'test': lambda function: function}
+            with self.subTest(module_name=module_name), \
+                    patch.dict(os.environ, {}, clear=True), \
+                    patch('os.getcwd', return_value=str(ROOT)):
+                exec(compile(source.read_text(), str(source), 'exec'), namespace)
+                self.assertEqual(namespace['ROOT'], ROOT)
+                self.assertEqual(len(namespace[loader_name]()), expected_rows)
+
     def test_default_loaders_read_only_checked_synthetic_csvs(self):
         with patch.dict(os.environ, {}, clear=True):
             lines = load_portfolio_order_lines()

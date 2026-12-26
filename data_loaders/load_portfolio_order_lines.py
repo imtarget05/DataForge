@@ -11,7 +11,7 @@ if 'data_loader' not in globals():
 if 'test' not in globals():
     from mage_ai.data_preparation.decorators import test
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1] if '__file__' in globals() else Path.cwd().resolve()
 DEFAULT_INPUT = ROOT / 'fixtures/portfolio_order_lines.csv'
 IDENTIFIER_COLUMNS = {
     'order_id': 'string', 'order_line_id': 'string', 'product_id': 'string',

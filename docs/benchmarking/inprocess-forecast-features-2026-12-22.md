@@ -41,3 +41,22 @@ visible outliers (239.398 ms at 50k), so the nearest-rank p95 and median should
 be read as a noisy local microbenchmark. This rerun does not change its scope:
 the repository still lacks per-service CPU/RAM profiling and representative
 load/resource evidence; G07/G08 remain partial.
+
+## Latest isolated rerun, 26 Dec 2026
+
+Ran the same synthetic in-process command in the existing Python 3.12.13
+environment with pandas 2.3.3 and NumPy 2.5.5. It used three warmups and 30
+measured rounds at each size. No database, broker, Mage process or server was
+started.
+
+| Input rows | Feature rows | p50 per round | p95 per round | Median input rows/s |
+| ---: | ---: | ---: | ---: | ---: |
+| 10,000 | 9,986 | 37.773 ms | 38.601 ms | 264,741.4 |
+| 50,000 | 49,986 | 148.721 ms | 231.551 ms | 336,199.2 |
+
+Peak process RSS was 220,348,416 bytes (about 210.1 MiB). The 50k sample had
+two visible slow rounds (231.551 ms and 263.216 ms); the nearest-rank p95 is
+therefore sensitive to this small sample and host contention. This remains a
+microbenchmark of validation and feature construction only. No matched
+upstream baseline, service-level resource profile, sustained throughput or
+representative workload was measured; G07/G08 remain partial.

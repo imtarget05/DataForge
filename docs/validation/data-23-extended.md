@@ -22,11 +22,17 @@ they do not establish real-world forecast quality or production identity.
 - A separate loopback HTTP inference process was historically compared with
   the registry-backed application for one synthetic input per version. This is
   limited independent-process evidence, not Kubernetes serving evidence.
+- Equal-metric and worse-metric manifest cases are exercised through direct
+  and authenticated in-process promotion paths. A separate training E2E uses a
+  synthetic step-decline series and verifies that the genuinely
+  underperforming trainer result is rejected before registry or candidate
+  artifact mutation. Hosted run
+  [51913274440](https://github.com/imtarget05/DataForge/actions/runs/51913274440)
+  passed the `ml-lifecycle` job with this case. This is negative quality-gate
+  evidence, not a deployment E2E or production-data evidence.
 
 ## Still open
 
-- A deliberately underperforming candidate has unit-level blocked-gate
-  evidence, but a negative promotion-to-deployment E2E is not recorded.
 - Approval identity is a locally configured synthetic admin identity. External
   identity integration, operator membership governance, rotation and
   revocation remain unverified.

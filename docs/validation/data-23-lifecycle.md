@@ -43,8 +43,9 @@ estimated candidate WAPE 0.184451 versus seasonal-naive WAPE 0.125. The full
 -m scripts.e2e_forecast_retraining` command then exited 0 in the isolated
 Python 3.12 ML environment. It reported `underperforming_training_rejected`,
 `underperforming_registry_unchanged` and `underperforming_outputs_absent` all
-true. The new branch was not part of hosted run 51912257486; hosted CI on this
-change is still required. This remains a synthetic training fixture.
+true. The new branch was not part of hosted run 51912257486. It was
+subsequently verified by hosted run 51913274440, whose `ml-lifecycle` job
+passed this training-level case. This remains a synthetic training fixture.
 
 ## MLflow 3.18.2 compatibility, 26 Dec 2026
 

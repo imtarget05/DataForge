@@ -760,6 +760,32 @@ class QualityAndAggregationTests(unittest.TestCase):
                 loaded = load_booking_events()
         self.assertEqual(loaded[['event_id', 'booking_id']].iloc[0].tolist(), ['123', '456'])
 
+    def test_batch_loader_accepts_explicit_local_csv_and_keeps_event_contract(self):
+        content = ('event_id,booking_id,event_type,amount_cents,currency_code,event_time\n'
+                   '00123,00456,booking.paid.v1,100,USD,2026-12-20T10:00:00Z\n'
+                   'bad-amount,bad-booking,booking.paid.v1,not-an-amount,USD,2026-12-20T11:00:00Z\n')
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / 'synthetic-orders.csv'
+            source.write_text(content)
+            with patch.dict(os.environ, {'DATAFORGE_DATABASE_URL': '',
+                                         'DATAFORGE_BATCH_INPUT_PATH': str(source)}):
+                loaded = load_booking_events()
+        self.assertEqual(loaded[['event_id', 'booking_id']].values.tolist(), [['00123', '00456']])
+        self.assertEqual(loaded.iloc[0].amount_cents, 100)
+
+    def test_explicit_batch_path_overrides_environment_and_missing_file_fails_closed(self):
+        content = ('event_id,booking_id,event_type,amount_cents,currency_code,event_time\n'
+                   'explicit,booking-explicit,booking.paid.v1,100,USD,2026-12-20T10:00:00Z\n')
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / 'explicit.csv'
+            source.write_text(content)
+            with patch.dict(os.environ, {'DATAFORGE_DATABASE_URL': '',
+                                         'DATAFORGE_BATCH_INPUT_PATH': str(Path(temporary) / 'missing.csv')}):
+                loaded = load_booking_events(input_path=source)
+                with self.assertRaisesRegex(ValueError, 'batch_input_file_not_found'):
+                    load_booking_events(input_path=Path(temporary) / 'missing.csv')
+        self.assertEqual(loaded.event_id.tolist(), ['explicit'])
+
     def test_cancelled_booking_is_not_counted_as_paid_revenue(self):
         events = pd.DataFrame([
             {'event_id': 'p1', 'booking_id': 'b1', 'event_type': 'booking.paid.v1', 'amount_cents': 500, 'currency_code': 'USD', 'event_time': pd.Timestamp('2026-12-19T10:00:00Z')},

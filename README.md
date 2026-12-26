@@ -49,6 +49,8 @@ DATAFORGE_DATABASE_URL='postgresql://user:password@127.0.0.1:5432/warehouse' mag
 
 The loader idempotently inserts source IDs into `booking_event_cdc` and reads the canonical event ledger. Events carry integer minor amounts and an explicit `USD` or `EUR` currency. Mixed currencies on one booking are rejected; the exporter stores currency on each booking fact and groups Gold by `(event_date,currency_code)`, so BI and dbt never sum currencies together. `scripts/migrate_currency_contract.py` applies additive changes to existing local source/warehouse databases. `DATAFORGE_DATABASE_URL` should be supplied through a secret manager or local ignored environment file outside committed shell history in shared environments. Run `DATAFORGE_DATABASE_URL=... python scripts/e2e_mart_reconciliation.py` after the Mage pipeline to verify uniqueness, per-currency fact-to-Gold reconciliation and date dimension references.
 
+Batch ingestion defaults to the checked-in synthetic fixture. To ingest another local CSV with the same six event columns, set `DATAFORGE_BATCH_INPUT_PATH=/absolute/path/events.csv` before running `transport_revenue`; the loader preserves numeric-looking IDs as text and applies the same validation contract. The `booking_events.csv` contract is still booking-level and does not supply product, customer or inventory facts.
+
 The checked fixture contains two supported currencies, a duplicate event ID, and invalid currency, missing ID and malformed amount rows. Quality rejects persist idempotently in `booking_event_rejects`. The fixture produces USD and EUR daily rows independently; cancellations remove that booking's revenue and paid count within its own currency. This fixture-ledger path is separate from the WAL/Kafka path below.
 
 ## PostgreSQL WAL CDC and Kafka sink
@@ -120,6 +122,14 @@ asks the user to narrow the date range beyond that. Dataset authorization
 remains the single local bearer token described above, not per-tenant RBAC.
 
 ## Authenticated batch pipeline API
+
+The Mage batch loader uses `fixtures/booking_events.csv` by default. Set
+`DATAFORGE_BATCH_INPUT_PATH` to a local CSV path, or pass `input_path` to the
+loader, to ingest another file with the same six-column event contract.
+An explicit `input_path` takes precedence. The loader preserves digit-only
+IDs as strings and applies the same quality validation before writing to the
+idempotent ledger. This is an operator-controlled local file input, not a
+public upload endpoint.
 
 Run `DATAFORGE_DATABASE_URL=... .venv/bin/python scripts/migrate_pipeline_run_pipelines.py` once before enabling either endpoint; it provisions/upgrades the durable ledger. API requests never create or alter tables. `POST /v1/pipeline-runs` accepts only `{"pipeline_name":"transport_revenue"}` and requires the analytics bearer plus an `Idempotency-Key` of 1–200 visible ASCII characters; keys are preserved exactly, and whitespace/control/Unicode values are rejected. The API records the run in PostgreSQL before invoking the pinned Mage executable configured by `DATAFORGE_MAGE_BIN` (default `mage`), and stores terminal status/exit code plus a bounded failure category (`timeout`, executable error, or nonzero process exit). It does not persist subprocess output. Replaying a key returns the same durable run; a recent in-progress run returns 202, and an abandoned run may be retried after `DATAFORGE_PIPELINE_LEASE_SECONDS` (default 900). Configure a bounded timeout with `DATAFORGE_PIPELINE_TIMEOUT_SECONDS` (default 600). `scripts/e2e_batch_pipeline_api.py` verifies unauthorized rejection, same-key replay and a fresh-key batch rerun without duplicate event ledger rows.
 

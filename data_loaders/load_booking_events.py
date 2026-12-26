@@ -1,6 +1,7 @@
 import pandas as pd
 import os
 import hashlib
+from pathlib import Path
 from numbers import Integral
 if 'data_loader' not in globals():
     from mage_ai.data_preparation.decorators import data_loader
@@ -9,6 +10,7 @@ if 'test' not in globals():
     from mage_ai.data_preparation.decorators import test
 
 FIXTURE = 'fixtures/booking_events.csv'
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 MAX_AMOUNT_CENTS = 2**63 - 1
 CDC_SQL = '''
 CREATE TABLE IF NOT EXISTS booking_event_cdc (
@@ -95,30 +97,45 @@ def validate_events(frame):
 def _missing_scalar(value) -> bool:
     return bool(pd.isna(value)) if pd.api.types.is_scalar(value) else False
 
-@data_loader
-def load_booking_events(**kwargs):
-    """Read an idempotent PostgreSQL event ledger, or the checked-in fixture.
 
-    `DATAFORGE_DATABASE_URL` enables an idempotent PostgreSQL event ledger.
-    This loader imports the checked fixture; external CDC producers can append
-    to the same schema. The returned snapshot makes downstream mart rebuilds
-    deterministic after empty/replay runs.
+def _resolve_batch_input_path(input_path=None) -> Path:
+    """Resolve a local CSV input without changing the versioned row contract."""
+    selected = input_path or os.getenv('DATAFORGE_BATCH_INPUT_PATH') or FIXTURE
+    path = Path(selected).expanduser()
+    if not path.is_absolute():
+        path = REPOSITORY_ROOT / path
+    if path.suffix.lower() != '.csv':
+        raise ValueError('batch_input_must_be_csv')
+    if not path.is_file():
+        raise ValueError('batch_input_file_not_found')
+    return path
+
+
+def _read_batch_input(input_path=None):
+    path = _resolve_batch_input_path(input_path)
+    return pd.read_csv(path, parse_dates=['event_time'],
+                       dtype={'event_id': 'string', 'booking_id': 'string'})
+
+@data_loader
+def load_booking_events(input_path=None, **kwargs):
+    """Read an idempotent PostgreSQL ledger from a local CSV batch.
+
+    The checked-in fixture remains the default. A caller may pass ``input_path``
+    or set ``DATAFORGE_BATCH_INPUT_PATH`` to select another local CSV with the
+    same six-column event contract. ``DATAFORGE_DATABASE_URL`` enables the
+    idempotent PostgreSQL event ledger. The returned ledger snapshot makes
+    downstream mart rebuilds deterministic after empty/replay runs.
     """
+    input_frame = _read_batch_input(input_path)
+    valid, rejected = validate_events(input_frame)
+    kwargs['quality_rejects'] = rejected
     database_url = os.getenv('DATAFORGE_DATABASE_URL')
     if not database_url:
-        frame = pd.read_csv(FIXTURE, parse_dates=['event_time'],
-                            dtype={'event_id': 'string', 'booking_id': 'string'})
-        valid, rejected = validate_events(frame)
-        kwargs['quality_rejects'] = rejected
         return valid
 
     import psycopg2
     from psycopg2.extras import execute_values
 
-    frame = pd.read_csv(FIXTURE, parse_dates=['event_time'],
-                        dtype={'event_id': 'string', 'booking_id': 'string'})
-    valid, rejected = validate_events(frame)
-    kwargs['quality_rejects'] = rejected
     records = [
         (r.event_id, r.booking_id, r.event_type, int(r.amount_cents), r.currency_code, r.event_time.to_pydatetime())
         for r in valid.itertuples(index=False)

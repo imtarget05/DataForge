@@ -43,3 +43,21 @@ Therefore the trainer, target, inference contract and current candidate/holdout 
 5. Only then compare the candidate against the baseline. Record the canonical dataset hash, feature version, target definition, cutoff policy and holdout dates. Reject the integration if the candidate does not improve the agreed metric without changing the target semantics.
 
 Until these inputs and checks exist, keep `booking-history-v1` in its booking-grain endpoint and fraud path, and keep daily forecast training on its existing past-only daily features. DATA-16 remains PARTIAL.
+
+## Local contract verification, 26 Dec 2026
+
+The existing Python 3.12 ML environment ran
+`/private/tmp/dataforge-mlflow3-review/bin/python -m unittest
+tests.test_booking_feature_dataset tests.test_feature_contract -q`: **28/28
+passed**. The synthetic in-process cases cover cutoff-bounded online/offline
+queries, event-version visibility, late corrections and tombstones, ambiguous
+cross-partition ordering, currency separation, and rejecting an unapproved
+booking-history training path before database access. They mock database
+access and do not prove that the immutable-version migration or live database
+loader works after deployment. The combined forecast benchmark-contract and
+daily-feature suite
+`/private/tmp/dataforge-mlflow3-review/bin/python -m unittest
+tests.test_forecast_benchmark_contract tests.test_daily_forecast_features -q`
+passed **29/29** in the same environment. DATA-16 remains PARTIAL until the
+canonical daily label and cancellation semantics are explicitly defined and
+the live migration/E2E evidence exists.

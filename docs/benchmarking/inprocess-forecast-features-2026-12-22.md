@@ -79,6 +79,28 @@ remains a local revenue-feature microbenchmark; it does not measure the
 portfolio demand path, API, broker, database, Mage, concurrency or production
 capacity/SLO.
 
+## Continuation rerun, 26 Dec 2026 — Python 3.12
+
+The existing Python 3.12.13 environment with pandas 2.3.3 and NumPy 2.5.5
+was rerun with the same three warmups and 30 measured rounds per size. No
+database, broker, Mage process or server was started.
+
+| Input rows | Feature rows | p50 per round | p95 per round | Median input rows/s |
+| ---: | ---: | ---: | ---: | ---: |
+| 10,000 | 9,986 | 38.243 ms | 39.035 ms | 261,484.6 |
+| 50,000 | 49,986 | 154.897 ms | 217.941 ms | 322,794.9 |
+
+Peak process RSS was 225,427,456 bytes (about 215 MiB). The 50k sample has
+several slow rounds, so p95 is noisy. This measures only daily revenue frame
+validation and feature construction; it is not demand forecasting or a
+service-level capacity result.
+
+An independent Python 3.12 rerun preserved its
+[`raw samples`](forecast-features-py312-20261226.json): 10k rows p50/p95
+36.040/37.821 ms, 50k rows 145.195/160.440 ms, and peak process RSS
+224,837,632 bytes. The difference between local runs reinforces the limited
+scope and noise of this microbenchmark.
+
 The raw JSON from an independent rerun on the same Python 3.15 runtime is
 [`forecast-features-py315-20261226.json`](forecast-features-py315-20261226.json):
 10k rows measured p50 35.411 ms and p95 36.137 ms; 50k rows measured p50

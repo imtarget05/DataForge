@@ -15,3 +15,16 @@ The suite exited 0 with 348 tests in the active checkout. The isolated database 
 - The dedicated FastAPI unit test passed including audit failure handling. A subsequent full discovery ran 348 tests with seven failures and one error in runtime lineage during concurrent edits to analytics_server.py and tests/test_lineage_manifest.py. The earlier green run applies only to its earlier checkout. Recheck the lineage contract before release.
 
 The next checkout passed 44 lineage tests and 350 tests overall using .venv/bin/python -m unittest discover -s tests. Concurrent edits to lineage were present. This result covers the local working tree.
+
+## In-process API and dashboard recheck, 26 Dec 2026
+
+With the existing Kafka client exposed through `PYTHONPATH`,
+`PYTHONPATH=/private/tmp/df-g03-venv/lib/python3.12/site-packages
+MLFLOW_DISABLE_AGENT_HINT=1 /private/tmp/dataforge-mlflow3-review/bin/python
+-m unittest tests.test_analytics_request_validation -q` passed **60/60**.
+`/private/tmp/dataforge-mlflow3-review/bin/python -m unittest
+tests.test_dashboard_pagination tests.test_dashboard_shell -q` passed **2/2**.
+These tests use in-process request clients, mocks and local JavaScript checks;
+they did not start a web server or connect to a warehouse. Browser rendering,
+deployed tenant isolation and persisted request outcomes remain separate
+acceptance evidence.

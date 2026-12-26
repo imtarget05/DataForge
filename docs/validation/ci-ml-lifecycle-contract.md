@@ -190,3 +190,14 @@ that every issue is reachable in DataForge runtime paths. Do not add
 incompatible overrides or suppress the strict audit merely to make CI green;
 an upstream compatible release or a separately tested and reviewed dependency
 replacement is needed. G06 remains open.
+
+## Hosted recheck after browser and CDC contract changes, 26 Dec 2026
+
+[Run 51930220771](https://github.com/imtarget05/DataForge/actions/runs/51930220771)
+at `a31793e` finished with the `public-demo-browser` and `ml-lifecycle`
+jobs successful. The `python` job passed **415/415** unit tests, compileall,
+and the isolated PostgreSQL Gold/Mage fixture: bounded, full, delete and
+delete retry runs plus four waiting writers with three commits and one
+rollback. Its strict dependency audit failed, so the job and full workflow
+remain **failure**. This is completed hosted evidence for those tests, not a
+clean security gate, production scheduler run or end-to-end CDC recovery.

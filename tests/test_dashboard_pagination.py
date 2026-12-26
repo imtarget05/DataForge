@@ -34,9 +34,11 @@ function element() {
 }
 for (const id of ['token','start','end','currency','status','chart','forecast-chart','revenue','paid','cancelled',
                   'rejects','quality-total','forecast-wape','forecast-source','forecast-note',
-                  'range','rows','quality','filters']) elements.set(id, element());
+                  'range','rows','quality','filters','portfolio-dataset','portfolio-head',
+                  'portfolio-rows']) elements.set(id, element());
 elements.get('token').value = 'synthetic-token';
 elements.get('currency').value = 'USD';
+elements.get('portfolio-dataset').value = 'sales_performance';
 const row = (event_date, revenue_cents, paid_bookings) => ({
   event_date, currency_code:'USD', revenue_cents, paid_bookings, cancelled_bookings:0, source_events:1
 });
@@ -44,6 +46,9 @@ const freshness = {currency_code:'USD', stale:false,
   latest_updated_at:'2026-01-02T00:00:00+00:00', cdc:{state:'available',backlog_records:0}};
 async function fetch(url) {
   requests.push(String(url));
+  if (String(url).startsWith('/v1/analytics/portfolio-marts')) {
+    return {ok:true,json:async()=>({dataset:'sales_performance',rows:[{date_key:'2026-01-01',revenue_cents:30}]})};
+  }
   if (String(url).startsWith('/v1/analytics/forecast')) {
     return {ok:true,json:async()=>({candidate_wape:0.125,baseline_wape:0.2,source:'csv_fixture',
       holdout_points_source:'deterministic_synthetic_fixture',holdout_predictions:[
@@ -80,6 +85,7 @@ loadData().then(() => {
   if (elements.get('paid').textContent !== '3') throw Error('booking total omitted a page');
   if (elements.get('forecast-wape').textContent !== '12.5%') throw Error('forecast WAPE was not rendered');
   if (elements.get('forecast-chart').children.length !== 1) throw Error('holdout forecast chart was not rendered');
+  if (elements.get('portfolio-rows').children.length !== 1) throw Error('portfolio mart row was not rendered');
   datasetChanged = true;
   requests.length = 0;
   return loadData();

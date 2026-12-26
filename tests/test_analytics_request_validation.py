@@ -1024,6 +1024,73 @@ class AnalyticsRequestValidationTests(unittest.TestCase):
         self.assertEqual(body, b'{"error":"invalid_date"}')
         query.assert_not_called()
 
+    def test_portfolio_mart_route_is_authenticated_and_uses_allowlisted_dataset(self):
+        rows = [{'date_key': '2026-12-01', 'product_key': 1, 'currency_code': 'USD',
+                 'ordered_units': 4, 'paid_units': 3, 'revenue_cents': 1200,
+                 'paid_orders': 2, 'cancelled_lines': 1}]
+        with patch('analytics_server._authorized', return_value=True), \
+                patch('analytics_server._portfolio_mart_rows', return_value=rows) as query:
+            status, body = call_revenue('dataset=sales_performance&limit=10',
+                                        '/v1/analytics/portfolio-marts')
+        self.assertEqual(status, '200 OK')
+        self.assertEqual(json.loads(body), {
+            'dataset': 'sales_performance', 'rows': rows, 'synthetic_contract': True})
+        query.assert_called_once_with('sales_performance', 10)
+
+    def test_portfolio_mart_route_rejects_unauthorized_request_before_database(self):
+        with patch('analytics_server._authorized', return_value=False), \
+                patch('analytics_server._portfolio_mart_rows') as query:
+            status, body = call_revenue('', '/v1/analytics/portfolio-marts')
+        self.assertEqual(status, '401 Unauthorized')
+        self.assertEqual(body, b'{"error":"unauthorized"}')
+        query.assert_not_called()
+
+    def test_portfolio_mart_route_rejects_untrusted_identifiers_and_query_injection(self):
+        for query_string in ('dataset=mart_sales_performance',
+                             'dataset=sales_performance&dataset=demand_daily',
+                             'dataset=sales_performance%3Bdrop%20table%20x',
+                             'limit=101', 'limit=1&unexpected=x'):
+            with self.subTest(query_string=query_string), \
+                    patch('analytics_server._authorized', return_value=True), \
+                    patch('analytics_server._portfolio_mart_rows') as query:
+                status, body = call_revenue(query_string, '/v1/analytics/portfolio-marts')
+            self.assertIn(status, {'400 Bad Request', '404 Not Found'})
+            self.assertNotIn(b'drop table', body.lower())
+            query.assert_not_called()
+
+    def test_portfolio_mart_route_fails_closed_without_database(self):
+        with patch('analytics_server._authorized', return_value=True), \
+                patch('analytics_server._portfolio_mart_rows',
+                      side_effect=RuntimeError('database unavailable')) as query:
+            status, body = call_revenue('', '/v1/analytics/portfolio-marts')
+        self.assertEqual(status, '503 Service Unavailable')
+        self.assertEqual(body, b'{"error":"portfolio_marts_unavailable"}')
+        query.assert_called_once_with('sales_performance', 100)
+
+    def test_portfolio_mart_reader_does_not_connect_without_database_configuration(self):
+        with patch.object(analytics_server, 'DATABASE_URL', ''), \
+                patch('analytics_server.psycopg2.connect') as connect, \
+                self.assertRaisesRegex(RuntimeError, 'database_unavailable'):
+            analytics_server._portfolio_mart_rows('sales_performance', 100)
+        connect.assert_not_called()
+
+    def test_portfolio_mart_reader_uses_read_only_allowlisted_view_and_closes_connection(self):
+        connection = MagicMock()
+        cursor = connection.cursor.return_value.__enter__.return_value
+        column = MagicMock()
+        column.name = 'product_key'
+        cursor.description = [column]
+        cursor.fetchall.return_value = [(7,)]
+        with patch.object(analytics_server, 'DATABASE_URL', 'postgresql://synthetic-unused'), \
+                patch('analytics_server.psycopg2.connect', return_value=connection):
+            rows = analytics_server._portfolio_mart_rows('demand_daily', 3)
+        self.assertEqual(rows, [{'product_key': 7}])
+        statements = [call.args[0] for call in cursor.execute.call_args_list]
+        self.assertEqual(statements[0], 'SET TRANSACTION READ ONLY')
+        self.assertIn('current_mart_demand_daily ORDER BY date_key, product_key LIMIT %s',
+                      statements[-1])
+        self.assertEqual(cursor.execute.call_args_list[-1].args[1], (3,))
+        connection.close.assert_called_once_with()
 
 if __name__ == '__main__':
     unittest.main()

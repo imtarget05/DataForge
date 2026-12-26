@@ -15,7 +15,7 @@ import subprocess
 import threading
 import unicodedata
 import uuid
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import UTC, date, datetime, timedelta, timezone
 from numbers import Integral
 from pathlib import Path
@@ -441,6 +441,58 @@ def _analytics_query_timeout_ms() -> int:
     if not 1 <= timeout_ms <= 60_000:
         raise RuntimeError('invalid_analytics_query_timeout')
     return timeout_ms
+
+
+PORTFOLIO_MART_DATASETS = {
+    'sales_performance': 'mart_sales_performance',
+    'customer_analytics': 'mart_customer_analytics',
+    'demand_daily': 'mart_demand_daily',
+    'inventory_snapshot': 'mart_inventory_snapshot',
+}
+PORTFOLIO_MART_ORDER = {
+    'sales_performance': 'date_key, product_key, currency_code',
+    'customer_analytics': 'customer_key, currency_code',
+    'demand_daily': 'date_key, product_key',
+    'inventory_snapshot': 'date_key, product_key, warehouse_key',
+}
+
+
+def _portfolio_mart_query_params(query_string: str) -> tuple[str, int]:
+    """Accept only a fixed mart name and a small bounded page size."""
+    if len(query_string.encode('utf-8')) > 512:
+        raise ValueError('portfolio_query_too_large')
+    params = parse_qs(query_string, keep_blank_values=True)
+    if set(params) - {'dataset', 'limit'}:
+        raise ValueError('invalid_portfolio_query')
+    if any(len(params.get(key, [])) > 1 for key in ('dataset', 'limit')):
+        raise ValueError('invalid_portfolio_query')
+    dataset = params.get('dataset', ['sales_performance'])[0]
+    if dataset not in PORTFOLIO_MART_DATASETS:
+        raise ValueError('unknown_portfolio_dataset')
+    raw_limit = params.get('limit', ['100'])[0]
+    if not raw_limit.isascii() or not raw_limit.isdecimal() or len(raw_limit) > 3:
+        raise ValueError('invalid_portfolio_limit')
+    limit = int(raw_limit)
+    if not 1 <= limit <= 100:
+        raise ValueError('invalid_portfolio_limit')
+    return dataset, limit
+
+
+def _portfolio_mart_rows(dataset: str, limit: int) -> list[dict]:
+    """Read from one allowlisted current_* view; never accept SQL identifiers from callers."""
+    if not DATABASE_URL:
+        raise RuntimeError('portfolio_marts_database_unavailable')
+    table = PORTFOLIO_MART_DATASETS[dataset]
+    timeout_ms = _analytics_query_timeout_ms()
+    with closing(psycopg2.connect(DATABASE_URL)) as connection, connection, connection.cursor() as cursor:
+        cursor.execute('SET TRANSACTION READ ONLY')
+        cursor.execute('SELECT set_config(%s, %s, true)',
+                       ('statement_timeout', str(timeout_ms)))
+        cursor.execute(
+            f'SELECT * FROM dataforge_portfolio.current_{table} '
+            f'ORDER BY {PORTFOLIO_MART_ORDER[dataset]} LIMIT %s', (limit,))
+        names = [column.name for column in cursor.description]
+        return [dict(zip(names, row)) for row in cursor.fetchall()]
 
 
 def _watermark_freshness(latest: datetime | None, now: datetime | None = None) -> dict:
@@ -1798,11 +1850,13 @@ def application(environ: dict, start_response):
 <section class="panel"><div class="panel-head"><h2>Daily revenue trend</h2><span id="range" class="label"></span></div><div id="chart" class="chart"><div class="empty">Load data to show the daily trend.</div></div></section>
 <section class="panel"><div class="panel-head"><h2>Actual vs forecast · holdout</h2><span id="forecast-note" class="label">No promoted model</span></div><div id="forecast-chart" class="chart"><div class="empty">Load promoted model holdout data.</div></div></section>
 <section class="panel"><div class="panel-head"><h2>Daily mart detail</h2><span class="label">Revenue is grouped and filtered by currency.</span></div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Currency</th><th>Revenue (minor units)</th><th>Paid</th><th>Cancelled</th><th>Source events</th></tr></thead><tbody id="rows"><tr><td colspan="6" class="empty">No data loaded.</td></tr></tbody></table></div></section>
-<section class="panel"><div class="panel-head"><h2>Quality rejects</h2><span id="quality-total" class="label">Batch + CDC</span></div><div class="table-wrap"><table><thead><tr><th>Source</th><th>Reason</th><th>Records</th></tr></thead><tbody id="quality"><tr><td colspan="3" class="empty">Load data to show reject counts.</td></tr></tbody></table></div></section><footer class="foot">Dashboard values come from PostgreSQL Gold facts and persisted quality reject tables. Data freshness is reported by the API.</footer></main>
+<section class="panel"><div class="panel-head"><h2>Portfolio marts</h2><label class="label">Synthetic contract <select id="portfolio-dataset"><option value="sales_performance">Sales performance</option><option value="customer_analytics">Customer analytics</option><option value="demand_daily">Daily demand</option><option value="inventory_snapshot">Inventory snapshot</option></select></label></div><div class="table-wrap"><table><thead id="portfolio-head"></thead><tbody id="portfolio-rows"><tr><td class="empty">Load data to inspect a published synthetic mart.</td></tr></tbody></table></div></section>
+<section class="panel"><div class="panel-head"><h2>Quality rejects</h2><span id="quality-total" class="label">Batch + CDC</span></div><div class="table-wrap"><table><thead><tr><th>Source</th><th>Reason</th><th>Records</th></tr></thead><tbody id="quality"><tr><td colspan="3" class="empty">Load data to show reject counts.</td></tr></tbody></table></div></section><footer class="foot">Dashboard values come from PostgreSQL Gold facts and persisted quality reject tables. Portfolio tables are shown only when the synthetic portfolio contract has been published. Data freshness is reported by the API.</footer></main>
 <script>
 const $=id=>document.getElementById(id),fmt=n=>new Intl.NumberFormat().format(Number(n||0));
 function cell(row,value,tag='td'){const el=document.createElement(tag);el.textContent=String(value);row.appendChild(el);return el}
 function renderTable(target,items,cols,empty){target.replaceChildren();if(!items.length){const row=document.createElement('tr');const td=cell(row,empty);td.colSpan=cols;td.className='empty';target.appendChild(row);return}for(const item of items){const row=document.createElement('tr');for(const key of Object.keys(item))cell(row,item[key]);target.appendChild(row)}}
+async function loadPortfolio(){const headers={Authorization:'Bearer '+$('token').value.trim()},dataset=$('portfolio-dataset').value;try{const response=await fetch('/v1/analytics/portfolio-marts?'+new URLSearchParams({dataset,limit:'100'}),{headers});if(!response.ok)throw new Error();const result=await response.json(),items=result.rows||[],head=$('portfolio-head');head.replaceChildren();if(items.length){const row=document.createElement('tr');for(const key of Object.keys(items[0]))cell(row,key,'th');head.appendChild(row)}renderTable($('portfolio-rows'),items,items[0]?Object.keys(items[0]).length:1,items.length?'No rows in this mart.':'No published synthetic mart rows.')}catch{$('portfolio-head').replaceChildren();renderTable($('portfolio-rows'),[],1,'Synthetic portfolio marts are not published or are unavailable.')}}
 function renderChart(rows){const box=$('chart');box.replaceChildren();if(!rows.length){box.innerHTML='<div class="empty">No rows in this date range.</div>';return}const width=Math.max(560,rows.length*72),height=220,pad=22,max=Math.max(1,...rows.map(x=>Number(x.revenue_cents))),step=(width-pad*2)/rows.length;const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox',`0 0 ${width} ${height}`);svg.setAttribute('role','img');svg.setAttribute('aria-label','Daily revenue bar chart');rows.forEach((x,i)=>{const val=Number(x.revenue_cents),barH=Math.max(2,(height-48)*val/max),rect=document.createElementNS(ns,'rect');rect.setAttribute('x',String(pad+i*step+step*.18));rect.setAttribute('y',String(height-30-barH));rect.setAttribute('width',String(step*.64));rect.setAttribute('height',String(barH));rect.setAttribute('rx','4');rect.setAttribute('fill','#176b4b');const title=document.createElementNS(ns,'title');title.textContent=`${x.event_date}: ${fmt(val)} minor units`;rect.appendChild(title);svg.appendChild(rect);const label=document.createElementNS(ns,'text');label.setAttribute('x',String(pad+i*step+step/2));label.setAttribute('y',String(height-10));label.setAttribute('text-anchor','middle');label.setAttribute('fill','#63746c');label.setAttribute('font-size','11');label.textContent=x.event_date.slice(5);svg.appendChild(label)});box.appendChild(svg)}
 function renderForecastChart(points){const box=$('forecast-chart');box.replaceChildren();if(!points.length){box.innerHTML='<div class="empty">Holdout chart is available only for the deterministic synthetic fixture.</div>';return}const width=Math.max(560,points.length*72),height=220,pad=22,max=Math.max(1,...points.flatMap(x=>[Number(x.actual_revenue_cents),Math.max(0,Number(x.forecast_revenue_cents))])),step=(width-pad*2)/points.length,ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox',`0 0 ${width} ${height}`);svg.setAttribute('role','img');svg.setAttribute('aria-label','Actual and forecast revenue on synthetic chronological holdout');points.forEach((point,i)=>{const group=step*.64,gap=Math.max(2,step*.06),bar=(group-gap)/2,base=height-30;for(const [index,key,color,label] of [[0,'actual_revenue_cents','#176b4b','Actual'],[1,'forecast_revenue_cents','#59758b','Forecast']]){const value=Number(point[key]),barHeight=Math.max(1,(height-48)*Math.max(0,value)/max),rect=document.createElementNS(ns,'rect');rect.setAttribute('x',String(pad+i*step+step*.18+index*(bar+gap)));rect.setAttribute('y',String(base-barHeight));rect.setAttribute('width',String(bar));rect.setAttribute('height',String(barHeight));rect.setAttribute('rx','3');rect.setAttribute('fill',color);const title=document.createElementNS(ns,'title');title.textContent=`${point.event_date} ${label}: ${fmt(value)} minor units`;rect.appendChild(title);svg.appendChild(rect)}const dateLabel=document.createElementNS(ns,'text');dateLabel.setAttribute('x',String(pad+i*step+step/2));dateLabel.setAttribute('y',String(height-10));dateLabel.setAttribute('text-anchor','middle');dateLabel.setAttribute('fill','#63746c');dateLabel.setAttribute('font-size','11');dateLabel.textContent=point.event_date.slice(5);svg.appendChild(dateLabel)});box.appendChild(svg)}
 const percent=value=>`${(Number(value)*100).toFixed(1)}%`;
@@ -1850,12 +1904,14 @@ try{
  $('range').textContent=[$('start').value||'All dates',$('end').value||'latest',revenue.freshness.currency_code].join(' → ');
  renderChart(rows);renderForecastChart(forecast?.holdout_predictions||[]);renderTable($('rows'),rows.map(x=>({'Date':x.event_date,'Currency':x.currency_code,'Revenue':fmt(x.revenue_cents),'Paid':fmt(x.paid_bookings),'Cancelled':fmt(x.cancelled_bookings),'Source events':fmt(x.source_events)})),6,'No rows in this date range.');
  renderTable($('quality'),quality.reasons.map(x=>({'Source':x.source,'Reason':x.reason||x.reject_reasons,'Records':fmt(x.count)})),3,'No persisted quality rejects.');
+ await loadPortfolio();
  const f=revenue.freshness,c=f.cdc||{};
  $('status').className='status'+(f.stale||c.state!=='available'?' stale':'');
  $('status').textContent=(f.stale?'STALE DATA · ':'Fresh data · ')+(f.latest_updated_at?`last Gold update ${f.latest_updated_at}`:'No Gold update recorded')+` · ${rows.length} ${f.currency_code} daily rows · Kafka backlog ${c.backlog_records??'unavailable'} records`;
 }catch(error){$('status').className='status stale';$('status').textContent=error.message}
 }
 $('filters').addEventListener('submit',loadData);
+$('portfolio-dataset').addEventListener('change',loadPortfolio);
 </script></body></html>'''
         return [page.encode()]
     if path == '/v1/analytics/forecast' and environ.get('REQUEST_METHOD') == 'GET':
@@ -1887,6 +1943,30 @@ $('filters').addEventListener('submit',loadData);
             start_response("503 Service Unavailable", [("Content-Type", "application/json")])
             return [b'{"error":"analytics_unavailable"}']
         start_response("200 OK", [("Content-Type", "application/json"), ("Content-Length", str(len(body))), ("Cache-Control", "no-store")])
+        return [body]
+    if path == '/v1/analytics/portfolio-marts' and environ.get('REQUEST_METHOD') == 'GET':
+        if not _authorized(environ):
+            start_response('401 Unauthorized', [('Content-Type', 'application/json'),
+                                                ('WWW-Authenticate', 'Bearer')])
+            return [b'{"error":"unauthorized"}']
+        try:
+            dataset, limit = _portfolio_mart_query_params(environ.get('QUERY_STRING', ''))
+            rows = _portfolio_mart_rows(dataset, limit)
+            body = json.dumps({'dataset': dataset, 'rows': rows, 'synthetic_contract': True},
+                              default=str, allow_nan=False).encode()
+        except ValueError as error:
+            if str(error) == 'unknown_portfolio_dataset':
+                start_response('404 Not Found', [('Content-Type', 'application/json')])
+                return [b'{"error":"dataset_not_found"}']
+            start_response('400 Bad Request', [('Content-Type', 'application/json')])
+            return [b'{"error":"invalid_query"}']
+        except Exception:
+            start_response('503 Service Unavailable', [('Content-Type', 'application/json'),
+                                                        ('Cache-Control', 'no-store')])
+            return [b'{"error":"portfolio_marts_unavailable"}']
+        start_response('200 OK', [('Content-Type', 'application/json'),
+                                  ('Content-Length', str(len(body))),
+                                  ('Cache-Control', 'no-store')])
         return [body]
     if path == '/v1/models/drift' and environ.get('REQUEST_METHOD') == 'GET':
         if not _authorized(environ):

@@ -100,6 +100,13 @@ pre-existing mutable local fixtures cannot be used as a clean release gate;
 the new integrity subcheck passes, while source/sink reconciliation remains
 open for this dataset.
 
+Hosted [DataForge run 51937276290](https://github.com/imtarget05/DataForge/actions/runs/51937276290)
+at `f2790de` passed **417/417** Python unit tests, including the orphan-coordinate
+contract test. Gold/Mage on isolated PostgreSQL, ML lifecycle, and browser
+jobs passed. The Python job and overall workflow remain red because the strict
+dependency audit reports 266 known vulnerabilities in 12 packages from the
+pinned Mage chain. This does not close the supply-chain gate.
+
 ## Warehouse snapshot alignment, 26 Dec 2026
 
 The gate previously opened one warehouse read-only `REPEATABLE READ` session

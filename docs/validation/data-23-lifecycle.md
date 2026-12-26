@@ -55,12 +55,15 @@ Hosted verification for code commit `c1bf416` is [DataForge CI run 51911452277](
 
 Hosted [run 51913274440](https://github.com/imtarget05/DataForge/actions/runs/51913274440) for commit `a07a9cd` completed with `ml-lifecycle` success. The `Candidate-only promotion quality gate` step passed with the training-level underperforming fixture as well as the existing manifest and approval checks. The overall workflow failed at the enforced `Record dependency security audit` step in the separate `python` job. This hosted run does not close supply-chain, real-label or production-serving gates.
 
-## Artifact restore contract unit recheck, 26 Dec 2026
+## Artifact restore contract and synthetic E2E recheck, 26 Dec 2026
 
 `/private/tmp/dataforge-mlflow3-review/bin/python -m unittest
-tests.test_artifact_restore_contract -q` passed **3/3**. The tests use
-temporary synthetic files and SQLite state to check artifact inventory hashes,
-SQLite table counts without source mutation, and rejection of a corrupt
-synthetic database. They do not read or restore the existing artifact store,
-MLflow database, or monitoring database; actual backup/restore acceptance is
-not established by this contract test.
+tests.test_artifact_restore_contract -q` passed **10/10**. A synthetic temporary
+root exercised the full archive/SQLite backup/restore path. Verification
+compares file checksums, SQLite table counts and schema/row dump hashes;
+same-count content corruption and a source change during the drill both fail
+closed. Added/removed SQLite source paths, snapshot symlinks and an empty
+snapshot root are rejected. The source fixture remained unchanged on the
+successful path. No existing artifact store,
+MLflow database, or monitoring database was read or restored; actual
+backup/restore acceptance is not established by this synthetic E2E.

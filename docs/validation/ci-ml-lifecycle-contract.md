@@ -51,7 +51,7 @@ environment remains unavailable in this checkout.
 
 To verify the existing units that do not require Mage, SQLGlot, jsonschema or
 packageurl, the available DataForge package paths were combined without
-installing packages. This exact command passed **212/212**:
+installing packages. This exact command passed **223/223**:
 
 ```sh
 PYTHONPATH=/private/tmp/df-g03-venv/lib/python3.12/site-packages \
@@ -79,7 +79,9 @@ MLFLOW_DISABLE_AGENT_HINT=1 \
   tests.test_kafka_synthetic_broker_restore_cleanup \
   tests.test_model_manifest_path \
   tests.test_model_promotion_api \
-  tests.test_pipeline_run_migration -q
+  tests.test_pipeline_run_migration \
+  tests.test_spark_cdc_contract \
+  tests.test_spark_cdc_run_contract -q
 ```
 
 This validates the listed in-process/mock contracts in the available

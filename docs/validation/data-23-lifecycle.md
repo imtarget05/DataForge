@@ -20,16 +20,19 @@ better candidate's model artifact and change only the synthetic manifest
 metric, so they exercise the promotion guard rather than training a genuinely
 underperforming model.
 
-This added path is **not yet verified** in the current checkout. On the
-available Python 3.12 interpreter, `python3.12 -m scripts.e2e_forecast_retraining`
-stopped at import because `mlflow` is not installed. The focused command
-`python3.12 -m unittest tests.test_retraining_gate tests.test_model_promotion_api -q`
-could not load the tests because `pandas` and `psycopg2` are unavailable.
-No dependencies were installed. `python3.12 -m py_compile
-scripts/e2e_forecast_retraining.py` and `git diff --check` passed. DATA-23
-negative promotion-to-deployment acceptance therefore remains open pending a
-preconfigured compatible local runtime; no production or cluster claim follows
-from the added code.
+The added path is not runnable in the current local interpreter:
+`python3.12 -m scripts.e2e_forecast_retraining` stops at import because `mlflow`
+is unavailable, and the focused local test command cannot import `pandas` and
+`psycopg2`. No dependencies were installed locally. Hosted evidence is now
+available in [DataForge CI run 51912257486](https://github.com/imtarget05/DataForge/actions/runs/51912257486)
+for commit `d990e82`. Its `ml-lifecycle` job passed; the E2E output reports
+`blocked_metric_gate` through both direct and HTTP paths for both test cases,
+HTTP 422, unchanged champion, and absent serving manifest and promotion audit.
+The positive approval path then promoted the better candidate and recorded one
+audit event. This verifies the synthetic manifest-gate path on hosted Python
+3.12, not training on genuinely underperforming data or production deployment.
+The overall workflow remains failed at the enforced dependency audit; see the
+[ML lifecycle CI contract](ci-ml-lifecycle-contract.md).
 
 ## MLflow 3.18.2 compatibility, 26 Dec 2026
 

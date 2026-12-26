@@ -54,3 +54,13 @@ A fresh isolated Python 3.12 ML environment passed `pip check`, 32 focused tests
 Hosted verification for code commit `c1bf416` is [DataForge CI run 51911452277](https://github.com/imtarget05/DataForge/actions/runs/51911452277). The independent `ml-lifecycle` job passed 32 focused tests and candidate promotion/rollback on Python 3.12. The core job completed 393 unit tests but remains red at the security audit. The uploaded `pip-audit-requirements-ml.json` has one finding, Pillow 13.0.0. The core Mage requirements still have 266 findings across 12 packages; dbt has zero. The ML environment was evaluated separately. No representative production labels or production cluster rollout are implied.
 
 Hosted [run 51913274440](https://github.com/imtarget05/DataForge/actions/runs/51913274440) for commit `a07a9cd` completed with `ml-lifecycle` success. The `Candidate-only promotion quality gate` step passed with the training-level underperforming fixture as well as the existing manifest and approval checks. The overall workflow failed at the enforced `Record dependency security audit` step in the separate `python` job. This hosted run does not close supply-chain, real-label or production-serving gates.
+
+## Artifact restore contract unit recheck, 26 Dec 2026
+
+`/private/tmp/dataforge-mlflow3-review/bin/python -m unittest
+tests.test_artifact_restore_contract -q` passed **3/3**. The tests use
+temporary synthetic files and SQLite state to check artifact inventory hashes,
+SQLite table counts without source mutation, and rejection of a corrupt
+synthetic database. They do not read or restore the existing artifact store,
+MLflow database, or monitoring database; actual backup/restore acceptance is
+not established by this contract test.

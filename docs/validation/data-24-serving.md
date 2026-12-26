@@ -40,3 +40,14 @@ Run `gh workflow run forecast-kind.yml --ref main -R imtarget05/DataForge` for a
 The drill compares predictions with the two approved in-process versions. For each check, it verifies both ready endpoints, HTTP health and readiness, an unauthenticated 401, prediction equality and the request ID in pod logs. It changes the expected digest, checks for a rejection event plus HTTP 503 on the new pod and emits a GitHub Actions warning. The two prior endpoints must remain ready and serve the second approved version. Finally, the script rolls back to the first deployment revision and checks the original output and model identity again.
 
 This exercises an isolated disposable cluster. Sampling ready endpoints at each checkpoint does not quantify transient downtime, capacity or production RTO. A GitHub annotation only verifies the configured Actions warning path. Production alert forwarding is separate.
+
+## Local manifest and cluster-guard unit recheck, 26 Dec 2026
+
+`/private/tmp/dataforge-mlflow3-review/bin/python -m unittest
+tests.test_forecast_deployment -q` passed **4/4** and
+`/private/tmp/dataforge-mlflow3-review/bin/python -m unittest
+tests.test_forecast_kind_guard -q` passed **4/4**. These tests validate the
+rendered manifest contract and the guard's response to synthetic kubeconfig
+inputs. They did not run `kubectl`, create a kind cluster, build an image, or
+start a container. Cluster acceptance remains the historical hosted evidence
+above; this local recheck does not extend it.

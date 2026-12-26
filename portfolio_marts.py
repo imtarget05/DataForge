@@ -58,6 +58,13 @@ def _utc_order_date(value) -> date:
     return value.astimezone(timezone.utc).date()
 
 
+def _reject_aggregate_overflow(frame: pd.DataFrame, grain: list[str], metric: str) -> None:
+    # Pandas may wrap a signed int64 group sum before it reaches a SQL bigint.
+    for _, group in frame.groupby(grain, sort=False):
+        if sum(int(value) for value in group[metric]) > MAX_INTEGER:
+            raise ValueError('portfolio_mart_aggregate_overflow')
+
+
 def build_portfolio_marts(order_lines: pd.DataFrame,
                           inventory_snapshots: pd.DataFrame) -> dict[str, pd.DataFrame]:
     """Return dimensions and Sales/Customer/Inventory/Demand marts.
@@ -175,6 +182,14 @@ def build_portfolio_marts(order_lines: pd.DataFrame,
     facts['paid_quantity'] = facts.quantity.where(facts.status == 'paid', 0)
     facts['paid_revenue_cents'] = facts.net_cents.where(facts.status == 'paid', 0)
     facts['paid_order_marker'] = (facts.status == 'paid').astype('int64')
+    for grain, metric in (
+        (['order_date', 'product_key', 'currency_code'], 'quantity'),
+        (['order_date', 'product_key', 'currency_code'], 'paid_quantity'),
+        (['order_date', 'product_key', 'currency_code'], 'paid_revenue_cents'),
+        (['customer_key', 'currency_code'], 'paid_revenue_cents'),
+        (['order_date', 'product_key'], 'quantity'),
+    ):
+        _reject_aggregate_overflow(facts, grain, metric)
     fact_sales = facts[[
         'order_id', 'order_line_id', 'order_date', 'product_key', 'customer_key',
         'warehouse_key', 'currency_code', 'quantity', 'unit_price_cents',

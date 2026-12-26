@@ -113,6 +113,26 @@ class PortfolioMartTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'duplicate_inventory_snapshot_grain'):
             build_portfolio_marts(lines, duplicate)
 
+    def test_rejects_bigint_overflow_before_pandas_group_sum(self):
+        lines, inventory = sample_inputs()
+        for index in (0, 1):
+            lines.loc[index, 'quantity'] = 1
+            lines.loc[index, 'unit_price_cents'] = 2**63 - 1
+            lines.loc[index, 'discount_cents'] = 0
+            lines.loc[index, 'currency_code'] = 'USD'
+            lines.loc[index, 'status'] = 'paid'
+            lines.loc[index, 'ordered_at'] = '2026-12-21T10:00:00Z'
+        with self.assertRaisesRegex(ValueError, 'portfolio_mart_aggregate_overflow'):
+            build_portfolio_marts(lines, inventory)
+
+        lines, inventory = sample_inputs()
+        for index in (0, 2):
+            lines.loc[index, 'quantity'] = 1
+            lines.loc[index, 'unit_price_cents'] = 2**63 - 1
+            lines.loc[index, 'discount_cents'] = 0
+        with self.assertRaisesRegex(ValueError, 'portfolio_mart_aggregate_overflow'):
+            build_portfolio_marts(lines, inventory)
+
 
 if __name__ == '__main__':
     unittest.main()

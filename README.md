@@ -8,6 +8,13 @@ This public source snapshot excludes private history and raw local execution log
 
 DataForge extends Mage OSS for reproducible transport and commerce analytics. Its local extensions cover batch and CDC quality gates, booking-grain facts and currency-safe Gold marts, authenticated BI, forecast tracking/serving/rollback, a versioned booking-history feature endpoint, explainable fraud-risk baseline and declared lineage API. Synthetic data is used; the forecast and fraud flows do not establish production model quality.
 
+A separate [synthetic portfolio star-schema builder](docs/validation/data-warehouse-portfolio-marts.md)
+models order-line sales, customers, products, inventory snapshots and daily
+demand from dedicated fixtures. Run `python3 scripts/build_portfolio_marts.py
+--output-dir /private/tmp/dataforge-portfolio-marts` to inspect its CSV output.
+The booking CDC source does not contain these fields, and this builder is not
+yet a scheduled or database-backed warehouse pipeline.
+
 ## Local run
 
 Requires Python 3.12 and Mage AI 0.9.81:
@@ -77,6 +84,8 @@ Debezium snapshots and streams `public.booking_events` from the logical replicat
 Invalid CDC envelopes/fields are written to `cdc_quarantine_events` keyed by source topic/partition/offset in the same transaction as raw storage; the Kafka offset is acknowledged only after quarantine persists. This includes tombstones without a usable event ID, mismatched Kafka-key/row-image event IDs (checked against `before` for deletes and `after` otherwise), invalid UTF-8/JSON bytes (preserved as base64 in the raw JSON marker), JSON nested beyond 256 structural levels, JSON values that are not objects, row images with invalid shapes, changed payloads at an already-used source coordinate, and an event ID observed on a different Kafka partition where offsets cannot establish order. The latter is quarantined as `source_partition_order_ambiguous` without copying its payload into quarantine; operator reconciliation is required before canonical state can be advanced safely. Valid keyed Kafka tombstones are raw-only compaction markers. The live E2E injects missing IDs, malformed amount/time, unsupported event type, invalid currency and mixed-currency booking events and checks quarantine reasons and canonical-state exclusion; in-process tests cover malformed bytes/object/row-image shapes and partition ambiguity without connecting to Kafka or PostgreSQL.
 
 The canonical CDC state can be rebuilt into an independent booking-grain mart with `DATAFORGE_DATABASE_URL=... mage run . cdc_revenue_mart --test`. This pipeline ranks canonical events by event time and source order, derives fact dates in UTC, keeps one current state per booking, writes `cdc_fact_booking_state` and `cdc_gold_daily_revenue`, and removes stale rows on snapshot rebuild. The transformer requires canonical date-only `YYYY-MM-DD` event dates and fails closed if the loader violates its one-current-row-per-booking contract instead of choosing a duplicate by date alone. `scripts/e2e_cdc_mart.py` runs the pipeline twice and reconciles canonical facts, currency-grain Gold, UTC date keys and replay row counts; dbt builds a separate CDC fact-to-Gold reconciliation view/test.
+
+The proposed order-line star and Sales/Customer/Inventory/Demand marts have a separate synthetic contract in [`docs/validation/data-06-synthetic-marts.md`](docs/validation/data-06-synthetic-marts.md). Build the local fixture outputs with `python3 scripts/build_portfolio_marts.py --output-dir /tmp/dataforge-portfolio-marts`; this writes CSV tables locally and does not publish to PostgreSQL. It is not connected to the booking CDC source or the dashboard yet.
 
 The compose stack is a single-node local demo: it has no broker replication, authentication/TLS, or multi-node durability claim.
 

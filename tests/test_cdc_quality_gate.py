@@ -36,16 +36,15 @@ class CdcQualityGateTests(unittest.TestCase):
 
         warehouse, warehouse_session = connection_with(
             [(1, 0, 1), (2, 2), (1, 1)],
-            [[('USD', 1, 1)], [('invalid_amount', 1)]])
+            [[('USD', 1, 1)], [('invalid_amount', 1)],
+             [('event-1', 'booking-1', 'paid', 'USD', 100,
+               '2026-12-20T10:00:00Z', False)]])
         source, source_session = connection_with(
             [(1, 1)],
             [[('event-1', 'booking-1', 'paid', 'USD', 100, '2026-12-20T10:00:00Z')],
              [('USD', 1, 1)]])
-        canonical, canonical_session = connection_with(
-            [], [[('event-1', 'booking-1', 'paid', 'USD', 100,
-                   '2026-12-20T10:00:00Z', False)]])
-        connections = [warehouse, source, canonical]
-        sessions = [warehouse_session, source_session, canonical_session]
+        connections = [warehouse, source]
+        sessions = [warehouse_session, source_session]
         with patch.dict('os.environ', {
                 'DATAFORGE_DATABASE_URL': 'synthetic-warehouse',
                 'DATAFORGE_SOURCE_DATABASE_URL': 'synthetic-source'}), \
@@ -54,7 +53,7 @@ class CdcQualityGateTests(unittest.TestCase):
             result = e2e_cdc_quality_gate.main()
         self.assertEqual(result, 0)
         self.assertEqual(json.loads(output.getvalue())['result'], 'PASS')
-        self.assertEqual(connect.call_count, 3)
+        self.assertEqual(connect.call_count, 2)
         for connection in sessions:
             connection.set_session.assert_called_once_with(
                 isolation_level='REPEATABLE READ', readonly=True)

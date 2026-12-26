@@ -120,6 +120,9 @@ def main() -> int:
             quarantined = cursor.fetchone()
             cursor.execute('SELECT reason, count(*) FROM cdc_quarantine_events GROUP BY reason ORDER BY reason')
             reasons = dict(cursor.fetchall())
+            cursor.execute('''SELECT event_id,booking_id,event_type,currency_code,amount_cents,event_time,is_deleted
+                                FROM canonical_booking_events''')
+            canonical_by_id = {row[0]: row[1:] for row in cursor.fetchall()}
     with psycopg2.connect(source_url) as connection:
         connection.set_session(isolation_level='REPEATABLE READ', readonly=True)
         with connection.cursor() as cursor:
@@ -131,12 +134,6 @@ def main() -> int:
             cursor.execute('''SELECT currency_code,count(*),count(DISTINCT event_id)
                                 FROM public.booking_events GROUP BY currency_code ORDER BY currency_code''')
             source_by_currency = {row[0]: (row[1], row[2]) for row in cursor.fetchall()}
-    with psycopg2.connect(url) as connection:
-        connection.set_session(isolation_level='REPEATABLE READ', readonly=True)
-        with connection.cursor() as cursor:
-            cursor.execute('''SELECT event_id,booking_id,event_type,currency_code,amount_cents,event_time,is_deleted
-                                FROM canonical_booking_events''')
-            canonical_by_id = {row[0]: row[1:] for row in cursor.fetchall()}
     missing_or_mismatched_source_events = count_source_sink_mismatches(source_events, canonical_by_id)
     result = {
         'result': 'PASS', 'source_event_rows': source[0], 'source_unique_event_ids': source[1],

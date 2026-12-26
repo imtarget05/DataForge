@@ -44,3 +44,34 @@ lineage tests that require SQL parsing, and errors include modules that import
 Mage decorators or SQLGlot at module load. No dependency was installed. The
 curated 232-test suite above remains green; complete local discovery is
 blocked until a compatible existing Mage/SQLGlot environment is available.
+
+To expand the checks without installing packages, the host Python 3.15.3
+environment ran the modules whose dependencies were already present:
+
+```sh
+MLFLOW_DISABLE_AGENT_HINT=1 python3 -m unittest \
+  tests.test_fastapi_gold tests.test_sbom_purl_enrichment \
+  tests.test_forecast_inference_handler -q
+```
+
+Result: **19/19 passed**. These tests use in-process FastAPI test clients,
+temporary local files and synthetic manifests; no service was started. A
+separate attempt to import `tests.test_quality_and_aggregation` in that same
+interpreter stopped at the missing Mage decorators. The available Python 3.15
+environment is extra local evidence, not a substitute for the declared
+project runtime or CI environment.
+
+## Warehouse snapshot alignment, 26 Dec 2026
+
+The gate previously opened one warehouse read-only `REPEATABLE READ` session
+for counts and currency summaries, then reopened the warehouse to read the
+canonical event rows after querying the source. CDC updates between these
+sessions could make the gate compare different warehouse snapshots. It now
+reads canonical rows in the same warehouse transaction as the counts and
+quarantine summaries. The source database still has its own read-only
+snapshot; no distributed snapshot or watermark alignment is claimed.
+
+`python3 -m unittest tests.test_cdc_quality_gate -v` passed **15/15** with
+two mocked database sessions, confirming warehouse metrics and canonical
+rows are read through one connection. A hosted CI rerun is required before
+accepting the change on the pinned project dependency set.

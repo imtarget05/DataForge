@@ -14,7 +14,11 @@
 The portfolio spec calls DATA-08 **Demand Forecasting** and describes daily
 order/product demand. The implemented candidate forecasts `revenue_cents`, so
 its current metrics establish revenue forecasting only; they do not establish
-the named demand target. The current source event contract in
+the named demand target. A separate synthetic order-line mart contract now
+defines booked demand as gross line quantity per UTC order date and product,
+including cancelled lines, in `portfolio_marts.py`. That contract is not
+present in the booking CDC source and has no model training or serving path.
+The current source event contract in
 `data_loaders/load_booking_events.py` contains `event_id`, `booking_id`,
 `event_type`, `amount_cents`, `currency_code`, and `event_time`, with event
 types `booking.paid.v1` and `booking.cancelled.v1`. It has no order creation
@@ -26,15 +30,15 @@ on that date. A later cancellation can move a booking to a different date and
 remove it from the paid count. The synthetic revenue fixture cannot supply
 missing demand labels.
 
-DATA-08 remains **PARTIAL** until the source and target contract defines the
-demand unit (for example submitted orders versus completed paid bookings),
-the event date and forecast horizon, and cancellation/late-correction policy.
-The resulting training labels must be derivable from immutable or otherwise
-time-aligned source history, partitioned by any relevant currency/product
-grain, and reconciled to source events. Do not relabel the revenue model or
-present `paid_bookings` as orders created without those conditions. Existing
-revenue training, baseline, candidate registration and serving evidence remain
-valid only for their stated revenue target.
+DATA-08 remains **PARTIAL**. The synthetic contract defines the demand unit,
+event date and cancellation policy for local fixture rows, but the same
+product-line source is not integrated with the CDC/warehouse history, a
+forecast horizon and point-in-time label set have not been trained, and there
+is no demand baseline, registered candidate or serving route. Any integrated
+labels still need time-aligned history and reconciliation to an approved
+source. Do not relabel the revenue model or present `paid_bookings` as orders
+created. Existing revenue training, baseline, candidate registration and
+serving evidence remain valid only for their stated revenue target.
 
 ## Booking feature store temporal history
 

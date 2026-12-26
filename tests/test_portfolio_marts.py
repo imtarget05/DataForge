@@ -133,6 +133,15 @@ class PortfolioMartTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'portfolio_mart_aggregate_overflow'):
             build_portfolio_marts(lines, inventory)
 
+    def test_all_cancelled_lines_have_zero_paid_metrics(self):
+        lines, inventory = sample_inputs()
+        marts = build_portfolio_marts(lines.assign(status='cancelled'), inventory)
+        sales = marts['mart_sales_performance']
+        customer = marts['mart_customer_analytics']
+        self.assertEqual(int(sales[['paid_units', 'revenue_cents', 'paid_orders']].sum().sum()), 0)
+        self.assertEqual(int(customer[['paid_orders', 'paid_lines', 'paid_revenue_cents']].sum().sum()), 0)
+        self.assertGreater(int(marts['mart_demand_daily'].ordered_units.sum()), 0)
+
 
 if __name__ == '__main__':
     unittest.main()

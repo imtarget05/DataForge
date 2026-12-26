@@ -181,7 +181,6 @@ def build_portfolio_marts(order_lines: pd.DataFrame,
     facts = facts.merge(warehouses, on='warehouse_id', validate='many_to_one')
     facts['paid_quantity'] = facts.quantity.where(facts.status == 'paid', 0)
     facts['paid_revenue_cents'] = facts.net_cents.where(facts.status == 'paid', 0)
-    facts['paid_order_marker'] = (facts.status == 'paid').astype('int64')
     for grain, metric in (
         (['order_date', 'product_key', 'currency_code'], 'quantity'),
         (['order_date', 'product_key', 'currency_code'], 'paid_quantity'),
@@ -200,22 +199,38 @@ def build_portfolio_marts(order_lines: pd.DataFrame,
     sales = facts.groupby(
         ['order_date', 'product_key', 'currency_code'], as_index=False,
     ).agg(
-        ordered_units=('quantity', 'sum'), paid_units=('paid_quantity', 'sum'),
-        revenue_cents=('paid_revenue_cents', 'sum'),
-        paid_orders=('order_id', lambda values: facts.loc[values.index].loc[
-            facts.loc[values.index, 'status'] == 'paid', 'order_id'].nunique()),
+        ordered_units=('quantity', 'sum'),
         cancelled_lines=('status', lambda values: int((values == 'cancelled').sum())),
-    ).rename(columns={'order_date': 'date_key'})
+    )
+    paid_sales = facts.loc[facts.status == 'paid'].groupby(
+        ['order_date', 'product_key', 'currency_code'], as_index=False,
+    ).agg(
+        paid_units=('quantity', 'sum'), revenue_cents=('paid_revenue_cents', 'sum'),
+        paid_orders=('order_id', 'nunique'),
+    )
+    sales = sales.merge(paid_sales,
+                        on=['order_date', 'product_key', 'currency_code'],
+                        how='left', validate='one_to_one')
+    sales[['paid_units', 'revenue_cents', 'paid_orders']] = sales[
+        ['paid_units', 'revenue_cents', 'paid_orders']].fillna(0).astype('int64')
+    sales = sales.rename(columns={'order_date': 'date_key'})
 
     customer = facts.groupby(
         ['customer_key', 'currency_code'], as_index=False,
     ).agg(
-        paid_orders=('order_id', lambda values: facts.loc[values.index].loc[
-            facts.loc[values.index, 'status'] == 'paid', 'order_id'].nunique()),
-        paid_lines=('paid_order_marker', 'sum'),
-        paid_revenue_cents=('paid_revenue_cents', 'sum'),
         cancelled_lines=('status', lambda values: int((values == 'cancelled').sum())),
     )
+    paid_customers = facts.loc[facts.status == 'paid'].groupby(
+        ['customer_key', 'currency_code'], as_index=False,
+    ).agg(
+        paid_orders=('order_id', 'nunique'), paid_lines=('order_line_id', 'count'),
+        paid_revenue_cents=('paid_revenue_cents', 'sum'),
+    )
+    customer = customer.merge(paid_customers,
+                              on=['customer_key', 'currency_code'],
+                              how='left', validate='one_to_one')
+    customer[['paid_orders', 'paid_lines', 'paid_revenue_cents']] = customer[
+        ['paid_orders', 'paid_lines', 'paid_revenue_cents']].fillna(0).astype('int64')
 
     demand = facts.groupby(
         ['order_date', 'product_key'], as_index=False,

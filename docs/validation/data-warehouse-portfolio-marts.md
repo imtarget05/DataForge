@@ -23,10 +23,21 @@ python3 -m unittest tests.test_portfolio_marts -v
 python3 scripts/build_portfolio_marts.py --output-dir /private/tmp/dataforge-portfolio-marts-check
 ```
 
-The seven tests passed. The CLI returned `PASS` with four dimensions, one fact
+The eight tests passed. The CLI returned `PASS` with four dimensions, one fact
 and four marts: 3 customer, 6 date, 2 product, 2 warehouse, 6 order-line, 4
 customer analytics, 5 demand, 4 inventory and 6 sales rows. Outputs are local
 CSV files from checked synthetic fixtures. The current code does not load
 these marts into PostgreSQL, schedule them in Mage, apply warehouse access
 control or connect them to real CommerceX order data. Those remain delivery
 work before claiming an integrated enterprise warehouse.
+
+## Remaining acceptance boundary
+
+DATA-06 remains **PARTIAL** until this shape is published through the DataForge
+Mage/warehouse path and reconciled against a verified order-line source.
+DATA-07 remains **PARTIAL** because these marts are not available in the
+authenticated BI dashboard. DATA-08 now has a defined synthetic target of
+gross booked units per UTC order date and product, including cancelled lines;
+it remains **PARTIAL** because no demand model, chronological benchmark,
+MLflow candidate or serving contract exists for that target. The existing
+revenue model remains separate.

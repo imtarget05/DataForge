@@ -60,3 +60,28 @@ therefore sensitive to this small sample and host contention. This remains a
 microbenchmark of validation and feature construction only. No matched
 upstream baseline, service-level resource profile, sustained throughput or
 representative workload was measured; G07/G08 remain partial.
+
+## Continuation rerun, 26 Dec 2026 — Python 3.15
+
+The same deterministic synthetic workload ran locally with Python 3.15.3,
+pandas 3.1.1 and NumPy 2.5.4. It used three warmups and 30 measured rounds
+for each size. No database, broker, Mage process or server was started.
+
+| Input rows | Feature rows | p50 per round | p95 per round | Median input rows/s |
+| ---: | ---: | ---: | ---: | ---: |
+| 10,000 | 9,986 | 35.216 ms | 35.846 ms | 283,965.4 |
+| 50,000 | 49,986 | 165.999 ms | 200.258 ms | 301,207.5 |
+
+Peak process RSS was 230,653,952 bytes (about 220 MiB). The 50k sample had
+slow outliers, and these results use a different Python/pandas runtime from
+the earlier table, so they are not a controlled before/after comparison. This
+remains a local revenue-feature microbenchmark; it does not measure the
+portfolio demand path, API, broker, database, Mage, concurrency or production
+capacity/SLO.
+
+The raw JSON from an independent rerun on the same Python 3.15 runtime is
+[`forecast-features-py315-20261226.json`](forecast-features-py315-20261226.json):
+10k rows measured p50 35.411 ms and p95 36.137 ms; 50k rows measured p50
+165.853 ms and p95 184.199 ms. Peak process RSS was 226,787,328 bytes.
+The variation between runs confirms that this is not a stable service
+throughput or capacity measurement.

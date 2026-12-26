@@ -51,7 +51,7 @@ environment remains unavailable in this checkout.
 
 To verify the existing units that do not require Mage, SQLGlot, jsonschema or
 packageurl, the available DataForge package paths were combined without
-installing packages. This exact command passed **224/224**:
+installing packages. This exact command passed **225/225**:
 
 ```sh
 PYTHONPATH=/private/tmp/df-g03-venv/lib/python3.12/site-packages \

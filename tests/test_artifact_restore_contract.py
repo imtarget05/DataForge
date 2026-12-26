@@ -178,6 +178,33 @@ class ArtifactRestoreContractTests(unittest.TestCase):
         self.assertEqual(report['result'], 'FAIL')
         self.assertFalse(report['source_unchanged'])
 
+    def test_restore_detects_artifact_file_change_during_synthetic_backup(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            artifact = root / 'artifacts' / 'candidate.json'
+            artifact.parent.mkdir()
+            artifact.write_text('{"candidate":"before"}')
+            database = artifact.parent / 'tracking.sqlite3'
+            with sqlite3.connect(database) as connection:
+                connection.execute('CREATE TABLE synthetic_runs (run_id text PRIMARY KEY)')
+                connection.execute('INSERT INTO synthetic_runs VALUES (?)', ('run-a',))
+            original_backup = restore.backup_database
+
+            def mutate_artifact(source, target):
+                original_backup(source, target)
+                artifact.write_text('{"candidate":"after"}')
+
+            output = io.StringIO()
+            with patch.object(restore, 'backup_database', side_effect=mutate_artifact), \
+                    redirect_stdout(output):
+                exit_code = restore.main(root)
+
+        report = json.loads(output.getvalue())
+        self.assertEqual(exit_code, 1)
+        self.assertEqual(report['result'], 'FAIL')
+        self.assertTrue(report['files_match'])
+        self.assertFalse(report['source_unchanged'])
+
     def test_restore_detects_new_database_added_during_synthetic_backup(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

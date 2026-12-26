@@ -14,8 +14,8 @@ from data_loaders import load_booking_events as booking_loader
 from data_loaders.load_booking_events import load_booking_events, validate_events
 from transformers.deduplicate_and_aggregate import deduplicate_and_aggregate
 from scripts.cdc_consumer import (
-    INVALID_JSON_MARKER, _deserialize_json, _validate_entity, main as run_cdc_consumer, persist,
-    persist_and_commit, ensure_quarantine_schema,
+    INVALID_JSON_MARKER, MAX_JSON_NESTING, _deserialize_json, _validate_entity,
+    main as run_cdc_consumer, persist, persist_and_commit, ensure_quarantine_schema,
 )
 
 
@@ -506,6 +506,16 @@ class QualityAndAggregationTests(unittest.TestCase):
         malformed = ('[' * 10000 + ']' * 10000).encode()
         decoded = _deserialize_json(malformed)
         self.assertEqual(decoded[INVALID_JSON_MARKER], base64.b64encode(malformed).decode())
+
+    def test_json_nesting_limit_is_bounded_and_ignores_brackets_in_strings(self):
+        within_limit = ('[' * MAX_JSON_NESTING + '0' + ']' * MAX_JSON_NESTING).encode()
+        self.assertIsInstance(_deserialize_json(within_limit), list)
+        too_deep = ('[' * (MAX_JSON_NESTING + 1) + '0' +
+                    ']' * (MAX_JSON_NESTING + 1)).encode()
+        decoded = _deserialize_json(too_deep)
+        self.assertEqual(decoded[INVALID_JSON_MARKER], base64.b64encode(too_deep).decode())
+        literal_delimiters = _deserialize_json(b'{"text":"[[{{}}]]"}')
+        self.assertEqual(literal_delimiters, {'text': '[[{{}}]]'})
 
     def test_cdc_non_object_json_envelopes_are_quarantined(self):
         for malformed in ([{'op': 'c'}], 'not-an-envelope', 42, False):

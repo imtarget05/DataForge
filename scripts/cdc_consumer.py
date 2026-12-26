@@ -22,6 +22,32 @@ RFC3339_DATETIME = re.compile(
 )
 INVALID_JSON_MARKER = '__dataforge_invalid_json_base64__'
 MAX_AMOUNT_CENTS = 2**63 - 1
+MAX_JSON_NESTING = 256
+
+
+def _has_excessive_json_nesting(value: str) -> bool:
+    """Bound parser work consistently across Python JSON decoder versions."""
+    depth = 0
+    in_string = False
+    escaped = False
+    for character in value:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif character == '\\':
+                escaped = True
+            elif character == '"':
+                in_string = False
+            continue
+        if character == '"':
+            in_string = True
+        elif character in '[{':
+            depth += 1
+            if depth > MAX_JSON_NESTING:
+                return True
+        elif character in '}]' and depth:
+            depth -= 1
+    return False
 
 
 def _deserialize_json(value):
@@ -29,7 +55,10 @@ def _deserialize_json(value):
     if value is None:
         return None
     try:
-        return json.loads(value.decode('utf-8'))
+        decoded = value.decode('utf-8')
+        if _has_excessive_json_nesting(decoded):
+            return {INVALID_JSON_MARKER: base64.b64encode(value).decode('ascii')}
+        return json.loads(decoded)
     except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
         return {INVALID_JSON_MARKER: base64.b64encode(value).decode('ascii')}
 

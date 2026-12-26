@@ -106,6 +106,28 @@ class CdcQualityGateTests(unittest.TestCase):
                 self.assertEqual(count_source_sink_mismatches(
                     source, {'event-1': canonical_state}), 1)
 
+    def test_source_sink_reconciliation_rejects_unmatched_active_canonical_event(self):
+        instant = '2026-12-20T10:00:00Z'
+        source = [
+            ('source-event', 'booking-1', 'paid', 'USD', 100, instant),
+            ('missing-source-event', 'booking-2', 'paid', 'USD', 200, instant),
+        ]
+        canonical = {
+            'source-event': ('booking-1', 'paid', 'USD', 100, instant, False),
+            'unexpected-event': ('replacement-booking', 'paid', 'USD', 200, instant, False),
+        }
+        # Counts and currency totals match, but the identity sets do not.
+        self.assertEqual(count_source_sink_mismatches(source, canonical), 2)
+
+    def test_source_sink_reconciliation_allows_unmatched_deleted_tombstone(self):
+        instant = '2026-12-20T10:00:00Z'
+        source = [('source-event', 'booking-1', 'paid', 'USD', 100, instant)]
+        canonical = {
+            'source-event': ('booking-1', 'paid', 'USD', 100, instant, False),
+            'deleted-event': ('booking-2', 'paid', 'USD', 200, instant, True),
+        }
+        self.assertEqual(count_source_sink_mismatches(source, canonical), 0)
+
     def test_currency_mismatch_fails_even_when_other_counts_match(self):
         args = healthy_args()
         args['sink_by_currency'] = {'USD': (2, 2)}

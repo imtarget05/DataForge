@@ -19,7 +19,9 @@ def minimum_quarantine_count(value: str) -> int:
 
 def count_source_sink_mismatches(source_events, canonical_by_id) -> int:
     mismatches = 0
+    source_event_ids = set()
     for event_id, booking_id, event_type, currency, amount, event_time in source_events:
+        source_event_ids.add(event_id)
         canonical = canonical_by_id.get(event_id)
         if (canonical is None or canonical[5] or
                 canonical[:4] != (booking_id, event_type, currency, amount)):
@@ -31,6 +33,14 @@ def count_source_sink_mismatches(source_events, canonical_by_id) -> int:
             same_instant = False
         if not same_instant:
             mismatches += 1
+    # Reconcile both directions. A matching source count and currency summary
+    # can still hide a missing source event replaced by an unrelated active
+    # canonical row at the same grain. Deleted canonical tombstones are valid
+    # evidence of source deletes and therefore are not unexpected active rows.
+    mismatches += sum(
+        1 for event_id, canonical in canonical_by_id.items()
+        if event_id not in source_event_ids and not canonical[5]
+    )
     return mismatches
 
 

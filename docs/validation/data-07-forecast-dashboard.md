@@ -32,7 +32,18 @@ the dashboard route and chart. `tests.test_retraining_exporter_contract`
 passed **14/14** with only its Mage decorators stubbed in memory. A full local
 synthetic training run in temporary MLflow/artifact storage produced **40**
 holdout points, retained `promotion_status=pending_approval`, and created no
-serving manifest. No model was promoted and no service was started.
+serving manifest. An additional **13/13** retraining alert, label loader and
+exporter redaction tests passed with only their Mage decorator import boundary
+stubbed; the tests mock network/database calls. No model was promoted and no
+service was started.
+
+Hosted [DataForge run 51938337630](https://github.com/imtarget05/DataForge/actions/runs/51938337630)
+at `d684776` passed **423/423** Python unit tests, Gold publication and all
+four bounded/full/delete/retry Mage CLI checks on isolated PostgreSQL. The ML
+lifecycle and public browser jobs passed. The Python job and overall workflow
+remain red because the strict dependency audit reports 266 known
+vulnerabilities in 12 packages from the pinned Mage chain; DATA-07 functional
+checks passing does not close the supply-chain gate.
 
 This is revenue holdout reporting on a synthetic fixture, not the open DATA-08
 demand target. It does not establish real-data accuracy, deployed rendering,

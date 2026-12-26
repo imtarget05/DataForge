@@ -1,0 +1,33 @@
+name: portfolio_marts
+type: python
+uuid: portfolio_marts
+blocks:
+- name: load_portfolio_order_lines
+  uuid: load_portfolio_order_lines
+  type: data_loader
+  upstream_blocks: []
+  downstream_blocks: [build_portfolio_marts]
+  status: not_executed
+  all_upstream_blocks_executed: true
+- name: load_portfolio_inventory_snapshots
+  uuid: load_portfolio_inventory_snapshots
+  type: data_loader
+  upstream_blocks: []
+  downstream_blocks: [build_portfolio_marts]
+  status: not_executed
+  all_upstream_blocks_executed: true
+- name: build_portfolio_marts
+  uuid: build_portfolio_marts
+  type: transformer
+  upstream_blocks: [load_portfolio_order_lines, load_portfolio_inventory_snapshots]
+  downstream_blocks: [export_portfolio_marts]
+  status: not_executed
+  all_upstream_blocks_executed: true
+- name: export_portfolio_marts
+  uuid: export_portfolio_marts
+  type: data_exporter
+  upstream_blocks: [build_portfolio_marts]
+  downstream_blocks: []
+  status: not_executed
+  all_upstream_blocks_executed: true
+widgets: []

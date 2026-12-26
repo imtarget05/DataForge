@@ -18,7 +18,7 @@ def manifest():
         'features': ['day_index', 'day_of_week', 'lag_7', 'weekly_delta'],
         'promotion_status': 'promoted', 'source': 'csv_fixture',
         'holdout_points_source': 'deterministic_synthetic_fixture',
-        'metrics': {'candidate_wape': 0.125, 'baseline_wape': 0.2},
+        'metrics': {'candidate_wape': 0.125, 'baseline_wape': 0.2, 'test_rows': 2},
         'holdout_predictions': [
             {'event_date': '2026-12-01', 'actual_revenue_cents': 1200,
              'forecast_revenue_cents': 1180},
@@ -92,6 +92,10 @@ class ForecastDashboardContractTests(unittest.TestCase):
         malformed['holdout_predictions'][1]['event_date'] = '2026-12-01'
         with self.assertRaisesRegex(RuntimeError, 'points_invalid'):
             _forecast_dashboard_summary(malformed)
+        truncated = manifest()
+        truncated['holdout_predictions'].pop()
+        with self.assertRaisesRegex(RuntimeError, 'points_invalid'):
+            _forecast_dashboard_summary(truncated)
         private = manifest()
         private['source'] = 'canonical_database'
         with self.assertRaisesRegex(RuntimeError, 'points_source_invalid'):

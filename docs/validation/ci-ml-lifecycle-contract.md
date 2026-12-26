@@ -35,10 +35,11 @@ hosted job was triggered by this recheck.
 environment. It exited nonzero after 269 tests: 20 failures and 17 errors.
 The environment lacks the repository's `mage_ai`, `kafka`, `sqlglot`,
 `jsonschema` and `packageurl` dependencies; lineage parser checks in particular
-cannot produce their expected attribution without `sqlglot`. This result does
-not establish a full-suite pass or isolate every failure as a code defect. No
-package was installed, and the complete project Python environment remains
-unavailable in this checkout.
+cannot produce their expected attribution without `sqlglot`. Its installed
+Starlette 1.11 also requires `httpx2` for `TestClient`, and `httpx2` is absent.
+This result does not establish a full-suite pass or isolate every failure as a
+code defect. No package was installed, and the complete project Python
+environment remains unavailable in this checkout.
 
 ## Curated in-process unit subset, 26 Dec 2026
 

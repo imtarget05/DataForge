@@ -28,3 +28,9 @@ These tests use in-process request clients, mocks and local JavaScript checks;
 they did not start a web server or connect to a warehouse. Browser rendering,
 deployed tenant isolation and persisted request outcomes remain separate
 acceptance evidence.
+
+The separate `tests.test_fastapi_gold` suite was not included in this recheck:
+the available ML-only environment has Starlette 1.11, whose `TestClient`
+requires the absent `httpx2` package. The project requirements environment is
+not present locally, so this is an environment limitation rather than evidence
+about the pinned project FastAPI/Starlette combination.

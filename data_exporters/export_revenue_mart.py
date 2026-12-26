@@ -6,6 +6,8 @@ if 'data_exporter' not in globals():
 def export_revenue_mart(df: DataFrame, **kwargs) -> None:
     import os
     from datetime import date
+    if df.empty:
+        raise ValueError('empty_batch_snapshot')
     current = df.copy()
     current['revenue_cents'] = current['amount_cents'].where(current.booking_status == 'paid', 0)
     current['paid_bookings'] = (current.booking_status == 'paid').astype('int64')

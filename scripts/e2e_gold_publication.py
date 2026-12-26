@@ -8,13 +8,12 @@ from concurrent.futures import ProcessPoolExecutor
 import shutil
 import sys
 import subprocess
-import uuid
 
 import pandas as pd
 import psycopg2
 
 from data_exporters.export_cdc_revenue_mart import export_cdc_revenue_mart
-from scripts.gold_ci_isolation import validated_ci_database_url
+from scripts.gold_ci_isolation import run_ci_database
 
 
 def run_mage(dsn):
@@ -180,22 +179,9 @@ def exercise(dsn):
     print('PASS full publication, amount drift and missing booking rollback, schema rejection, one manifest')
 
 
-def run_ci_database(environment):
-    base = validated_ci_database_url(environment)
-    schema = 'gold_fixture_' + uuid.uuid4().hex
-    with psycopg2.connect(base) as db, db.cursor() as cursor:
-        cursor.execute('CREATE SCHEMA ' + schema)
-    try:
-        dsn = psycopg2.extensions.make_dsn(base, options='-csearch_path=' + schema)
-        exercise(dsn)
-    finally:
-        with psycopg2.connect(base) as db, db.cursor() as cursor:
-            cursor.execute('DROP SCHEMA ' + schema + ' CASCADE')
-
-
 if __name__ == '__main__':
     if os.environ.get('DATAFORGE_E2E_GOLD_DATABASE_URL'):
-        run_ci_database(os.environ)
+        run_ci_database(os.environ, psycopg2, exercise)
     else:
         with tempfile.TemporaryDirectory(dir='/tmp') as directory:
             cluster = str(Path(directory) / 'pg')

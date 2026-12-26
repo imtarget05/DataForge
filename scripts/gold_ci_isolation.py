@@ -1,4 +1,5 @@
 """Fail-closed identity checks for the hosted Gold publication fixture."""
+import uuid
 from urllib.parse import urlparse
 
 
@@ -14,3 +15,17 @@ def validated_ci_database_url(environment):
             parsed.password != 'synthetic-ci-only' or parsed.query or parsed.fragment):
         raise ValueError('gold_ci_database_identity_invalid')
     return url
+
+
+def run_ci_database(environment, postgres, exercise):
+    """Run against one owned schema and always drop only that schema."""
+    base = validated_ci_database_url(environment)
+    schema = 'gold_fixture_' + uuid.uuid4().hex
+    with postgres.connect(base) as database, database.cursor() as cursor:
+        cursor.execute('CREATE SCHEMA ' + schema)
+    try:
+        dsn = postgres.extensions.make_dsn(base, options='-csearch_path=' + schema)
+        exercise(dsn)
+    finally:
+        with postgres.connect(base) as database, database.cursor() as cursor:
+            cursor.execute('DROP SCHEMA ' + schema + ' CASCADE')

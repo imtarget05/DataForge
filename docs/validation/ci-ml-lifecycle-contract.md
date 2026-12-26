@@ -51,7 +51,7 @@ environment remains unavailable in this checkout.
 
 To verify the existing units that do not require Mage, SQLGlot, jsonschema or
 packageurl, the available DataForge package paths were combined without
-installing packages. This exact command passed **227/227**:
+installing packages. This exact command passed **230/230**:
 
 ```sh
 PYTHONPATH=/private/tmp/df-g03-venv/lib/python3.12/site-packages \
@@ -140,12 +140,14 @@ the attempt 2 job log shows that installation, 410 unit tests, and the Gold
 step completed before cancellation took effect. The `python` job itself is
 marked failure because the enforced dependency audit found known advisories.
 
-The exact loopback database guard lives in `scripts/gold_ci_isolation.py` so
-its URL identity checks do not import Mage. `tests.test_gold_ci_isolation -v`
-passed **1/1** with synthetic URLs; wrong scheme, host, port, database, user,
-password, missing isolation marker, query and fragment are rejected before
-any database connection. No PostgreSQL service was contacted by this unit
-test.
+The loopback database guard and schema cleanup orchestration live in
+`scripts/gold_ci_isolation.py` so their contracts do not import Mage.
+`tests.test_gold_ci_isolation -v` passed **4/4** with synthetic URLs and
+mocked connections. Wrong scheme, host, port, database, user, password,
+missing isolation marker, query and fragment fail before connection. Success
+and injected exercise failure both drop only the same UUID-named schema that
+the helper created. Invalid database identity makes zero connection calls.
+No PostgreSQL service was contacted by these unit tests.
 
 ## Hosted Gold publication and Mage evidence, 26 Dec 2026
 

@@ -42,7 +42,7 @@ The selected ML review environment and the available core/security review
 environments do not have importable `mage_ai` or `sqlglot`; failures include
 lineage tests that require SQL parsing, and errors include modules that import
 Mage decorators or SQLGlot at module load. No dependency was installed. The
-curated 232-test suite above remains green; complete local discovery is
+curated 239-test suite above remains green; complete local discovery is
 blocked until a compatible existing Mage/SQLGlot environment is available.
 
 To expand the checks without installing packages, the host Python 3.15.3

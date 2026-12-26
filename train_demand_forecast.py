@@ -20,18 +20,13 @@ import pandas as pd
 from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error, mean_squared_error
 
+from demand_inference import (
+    CUTOFF_POLICY, FEATURES, FEATURE_VERSION, HORIZON_DAYS, MAX_INTEGER,
+    MODEL_NAME, TARGET, TARGET_DEFINITION,
+)
 from train_forecast import wape
 
-
-MODEL_NAME = 'DataForgeDailyDemand'
-FEATURE_VERSION = 'daily-demand-lag-v1'
-FEATURES = ['day_index', 'day_of_week', 'lag_1', 'lag_7', 'weekly_delta']
-TARGET = 'ordered_units'
-TARGET_DEFINITION = 'gross_ordered_units_per_product_utc_day'
-HORIZON_DAYS = 1
-CUTOFF_POLICY = 'features_use_complete_days_before_target_date'
 MIN_DAYS = 60
-MAX_INTEGER = 2**63 - 1
 
 
 def prepare_demand_frame(frame: pd.DataFrame) -> pd.DataFrame:
@@ -190,6 +185,7 @@ def train_candidate(frame: pd.DataFrame, artifacts_dir: Path,
             'evaluation': 'rolling_one_day', 'metrics': metrics,
             'holdout_start': metrics['test_start'],
             'holdout_end': metrics['test_end'],
+            'first_observed_date': normalized.date_key.min().isoformat(),
             'last_observed_date': normalized.date_key.max().isoformat(),
             'promotion_status': 'pending_approval',
         }

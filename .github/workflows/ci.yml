@@ -18,7 +18,9 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: scripts/browser-demo/package-lock.json
-      - run: npm ci --prefix scripts/browser-demo --ignore-scripts --no-audit --no-fund
+      - run: >-
+          npm ci --prefix scripts/browser-demo --ignore-scripts
+          --no-audit --no-fund
       - run: npm --prefix scripts/browser-demo test
   python:
     runs-on: ubuntu-latest

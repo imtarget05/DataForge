@@ -30,6 +30,7 @@ DATABASE_URL = os.environ.get("DATAFORGE_DATABASE_URL", "")
 STALE_AFTER_HOURS = int(os.environ.get("DATAFORGE_STALE_AFTER_HOURS", "24"))
 _MODEL_ROLLBACK_LOCK = threading.RLock()
 _FORECAST_MODEL_CACHE: tuple[tuple[str, str, str, str, str], object] | None = None
+_DEMAND_MODEL_CACHE: tuple[tuple[str, str, str, str, str], object] | None = None
 
 
 @contextmanager
@@ -307,6 +308,13 @@ def _forecast_manifest_path() -> Path:
     artifacts_dir = Path(os.environ.get(
         'DATAFORGE_ARTIFACTS_DIR', Path(__file__).resolve().parent / 'artifacts')).resolve()
     return artifacts_dir / 'forecast_model.json'
+
+
+def _demand_manifest_path() -> Path:
+    """Resolve the promoted demand manifest inside its configured artifact root."""
+    artifacts_dir = Path(os.environ.get(
+        'DATAFORGE_ARTIFACTS_DIR', Path(__file__).resolve().parent / 'artifacts')).resolve()
+    return artifacts_dir / 'demand_model.json'
 
 
 def _promotion_candidate_for_run(model_name: str, run_id: str) -> tuple[Path, str] | None:
@@ -1661,6 +1669,41 @@ def _load_verified_forecast_model(manifest: dict):
         return model
 
 
+def _load_verified_demand_model(manifest: dict):
+    """Load a promoted demand model only after registry/run identity matches."""
+    global _DEMAND_MODEL_CACHE
+    from demand_inference import validate_demand_model_manifest
+
+    validate_demand_model_manifest(manifest)
+    manifest_path = _demand_manifest_path()
+    with _model_rollback_lock(manifest_path):
+        current_manifest = json.loads(manifest_path.read_text())
+        validate_demand_model_manifest(current_manifest)
+        if current_manifest != manifest:
+            raise RuntimeError('demand_model_manifest_changed')
+        import mlflow
+        from mlflow.tracking import MlflowClient
+
+        mlflow.set_tracking_uri(manifest['tracking_uri'])
+        registered = MlflowClient().get_model_version(
+            manifest['model_name'], str(manifest['model_version']))
+        if (str(registered.version) != str(manifest['model_version']) or
+                registered.run_id != manifest['run_id'] or
+                not isinstance(registered.source, str) or not registered.source):
+            raise RuntimeError('demand_model_identity_mismatch')
+        key = (manifest['tracking_uri'], manifest['model_name'],
+               str(manifest['model_version']), manifest['run_id'], registered.source)
+        if _DEMAND_MODEL_CACHE and _DEMAND_MODEL_CACHE[0] == key:
+            return _DEMAND_MODEL_CACHE[1]
+        import mlflow.sklearn
+
+        model = mlflow.sklearn.load_model(registered.source)
+        if not callable(getattr(model, 'predict', None)):
+            raise RuntimeError('demand_model_not_predictable')
+        _DEMAND_MODEL_CACHE = (key, model)
+        return model
+
+
 def application(environ: dict, start_response):
     supplied_request_id = environ.get('HTTP_X_REQUEST_ID', '')
     request_id = (supplied_request_id if isinstance(supplied_request_id, str) and
@@ -1689,6 +1732,20 @@ def application(environ: dict, start_response):
                 raise RuntimeError('model_manifest_unavailable')
             manifest = json.loads(manifest_path.read_text())
             _load_verified_forecast_model(manifest)
+        except Exception:
+            start_response('503 Service Unavailable', [('Content-Type', 'application/json'),
+                                                        ('Cache-Control', 'no-store')])
+            return [b'{"status":"not_ready"}']
+        start_response('200 OK', [('Content-Type', 'application/json'),
+                                  ('Cache-Control', 'no-store')])
+        return [b'{"status":"ready"}']
+    if path == '/readyz/demand' and environ.get('REQUEST_METHOD') == 'GET':
+        try:
+            manifest_path = _demand_manifest_path()
+            if not manifest_path.is_file():
+                raise RuntimeError('demand_model_manifest_unavailable')
+            manifest = json.loads(manifest_path.read_text())
+            _load_verified_demand_model(manifest)
         except Exception:
             start_response('503 Service Unavailable', [('Content-Type', 'application/json'),
                                                         ('Cache-Control', 'no-store')])
@@ -2088,6 +2145,71 @@ $('portfolio-dataset').addEventListener('change',loadPortfolio);
             return [b'{"error":"rollback_unavailable"}']
         body = json.dumps(audit).encode()
         start_response('200 OK', [('Content-Type', 'application/json'), ('Content-Length', str(len(body))), ('Cache-Control', 'no-store')])
+        return [body]
+    if path == '/v1/predict/demand' and environ.get('REQUEST_METHOD') == 'POST':
+        if not _authorized(environ):
+            start_response('401 Unauthorized', [('Content-Type', 'application/json'),
+                                                ('WWW-Authenticate', 'Bearer')])
+            return [b'{"error":"unauthorized"}']
+        try:
+            length = int(environ.get('CONTENT_LENGTH') or '0')
+            if length <= 0 or length > 4096:
+                raise ValueError('invalid_body_size')
+            payload = json.loads(environ['wsgi.input'].read(length))
+            from demand_inference import parse_demand_prediction_request
+            product_key, target_date, history_start_date, history_end_date, history = \
+                parse_demand_prediction_request(payload)
+        except (ValueError, TypeError, json.JSONDecodeError, UnicodeDecodeError):
+            start_response('422 Unprocessable Entity', [('Content-Type', 'application/json'),
+                                                        ('Cache-Control', 'no-store')])
+            return [b'{"error":"invalid_demand_prediction_request"}']
+        manifest_path = _demand_manifest_path()
+        if not manifest_path.is_file():
+            start_response('503 Service Unavailable', [('Content-Type', 'application/json'),
+                                                        ('Cache-Control', 'no-store')])
+            return [b'{"error":"demand_model_unavailable"}']
+        try:
+            manifest = json.loads(manifest_path.read_text())
+            from demand_inference import (demand_serving_features,
+                                          validate_demand_model_manifest)
+            validate_demand_model_manifest(manifest)
+        except Exception:
+            start_response('503 Service Unavailable', [('Content-Type', 'application/json'),
+                                                        ('Cache-Control', 'no-store')])
+            return [b'{"error":"demand_model_unavailable"}']
+        if (product_key != manifest['product_key'] or
+                history_start_date < date.fromisoformat(manifest['first_observed_date']) or
+                history_end_date < date.fromisoformat(manifest['last_observed_date'])):
+            start_response('422 Unprocessable Entity', [('Content-Type', 'application/json'),
+                                                        ('Cache-Control', 'no-store')])
+            return [b'{"error":"demand_history_does_not_match_model"}']
+        try:
+            features = demand_serving_features(
+                history, target_date, date.fromisoformat(manifest['first_observed_date']))
+            import pandas as pd
+            row = pd.DataFrame([features], columns=manifest['features']).astype(float)
+            model = _load_verified_demand_model(manifest)
+            predictions = model.predict(row)
+            if len(predictions) != 1:
+                raise RuntimeError('demand_prediction_shape_invalid')
+            raw_prediction = float(predictions[0])
+            if not math.isfinite(raw_prediction):
+                raise RuntimeError('demand_prediction_value_invalid')
+            prediction = max(0.0, raw_prediction)
+        except Exception:
+            start_response('503 Service Unavailable', [('Content-Type', 'application/json'),
+                                                        ('Cache-Control', 'no-store')])
+            return [b'{"error":"demand_model_unavailable"}']
+        body = json.dumps({
+            'prediction_units': prediction, 'product_key': product_key,
+            'target_date': target_date.isoformat(), 'model_name': manifest['model_name'],
+            'model_version': manifest['model_version'],
+            'feature_version': manifest['feature_version'], 'run_id': manifest['run_id'],
+            'target_definition': manifest['target_definition'],
+        }, allow_nan=False).encode()
+        start_response('200 OK', [('Content-Type', 'application/json'),
+                                  ('Content-Length', str(len(body))),
+                                  ('Cache-Control', 'no-store')])
         return [body]
     if path == "/v1/predict" and environ.get("REQUEST_METHOD") == "POST":
         if not _authorized(environ):

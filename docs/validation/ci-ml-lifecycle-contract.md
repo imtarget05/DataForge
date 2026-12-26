@@ -114,6 +114,12 @@ version in the advisory response. The report is outside the repository at
 reported no broken requirements. This temporary core environment is not the
 missing project `.venv`; no package was changed. G06 remains open.
 
+The host Python 3.15.3 PURL-enrichment and CI-workflow contract tests passed
+**16/16** using the already-installed `packageurl` module. `actionlint
+.github/workflows/ci.yml` also exited 0. These local checks cover SBOM
+identity enrichment and workflow structure, not dependency remediation or a
+hosted run of the current workflow.
+
 On the existing host Python 3.15.3 environment, the PURL enrichment and CI
 workflow contract tests passed **16/16**. `actionlint .github/workflows/ci.yml`
 also exited 0. These local checks validate SBOM transformation and workflow

@@ -18,6 +18,7 @@ def valid_candidate() -> dict:
         'metrics': {'train_end': '2026-04-08', 'test_start': '2026-04-09',
                     'test_end': '2026-04-30'},
         'holdout_start': '2026-04-09', 'holdout_end': '2026-04-30',
+        'first_observed_date': '2026-01-01',
         'last_observed_date': '2026-04-30',
     }
 

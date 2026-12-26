@@ -46,6 +46,18 @@ provider, an independently reviewed acceptance report, serving validation,
 rollback drill and real labels. The synthetic E2E rejects missing approval,
 wrong digest and stale alias revision before committing a synthetic approval.
 
+The authenticated `POST /v1/predict/demand` route accepts only a product key,
+target date, history start/end dates and exactly 14 integer daily labels. It
+requires the 14-day history window to be consecutive and the target to follow
+it by one day, checks the product and history against a promoted manifest,
+verifies the registered MLflow run identity, and returns 503 when a valid
+promoted model is unavailable. Its feature vector follows the training lag-1,
+lag-7, weekly-delta and day-index contract. `/readyz/demand` loads and verifies
+the promoted model before reporting ready. Model loading shares the promotion
+lock and rechecks the manifest before registry access. Demand request, feature
+and API tests passed **26/26** with synthetic manifests/models. No service was
+started.
+
 Hosted [run 51949610990](https://github.com/imtarget05/DataForge/actions/runs/51949610990)
 verified the candidate drill: baseline WAPE 3.00%, candidate WAPE 0.45% on the
 deterministic fixture. The later promotion E2E passed locally in an isolated
@@ -56,5 +68,8 @@ passed **470/470** unit tests, the isolated demand promotion gate, the
 portfolio Mage/PostgreSQL step, and the browser demo job. The full workflow
 still fails its strict dependency audit: 266 advisories in 12 Mage-chain
 packages. The revenue-manifest sentinel was added after that hosted run and
-has only local evidence until the next run.
+has only local evidence until the next run. The promoted-model WSGI demand
+prediction call passed in the same isolated local E2E on the next synthetic
+fixture date, and `/readyz/demand` returned ready after registry identity
+verification. Hosted CI has not covered the serving route or sentinel yet.
 Neither number is a production accuracy claim. DATA-08 remains **PARTIAL**.

@@ -137,10 +137,12 @@ units, a one-day rolling horizon, past-only feature cutoff and holdout date
 bounds. Hosted [run 51949610990](https://github.com/imtarget05/DataForge/actions/runs/51949610990)
 passed 462 unit tests and the disposable MLflow candidate drill: synthetic
 baseline WAPE 3.00%, candidate WAPE 0.45%, with the registered version left
-`pending_approval`. DATA-08 remains **PARTIAL** because the candidate has no approved real
-product-line source, real-label reconciliation, serving route or promotion
-evidence. The existing revenue model remains separate. The hosted portfolio
-run recorded above exercised the earlier v1 sparse contract; the v2 hosted
-run is linked in the dense demand section above. Neither hosted run establishes
-real product demand accuracy, deployment persistence or a public full-stack
-demo.
+`pending_approval`. Demand promotion and an authenticated one-day prediction
+route now have synthetic contract and isolated E2E evidence; the route has not
+yet been hosted-verified. DATA-08 remains **PARTIAL** because there is no
+approved real product-line source, real-label reconciliation, real-data model
+approval or deployed serving evidence. The existing revenue model remains
+separate. The hosted portfolio run recorded above exercised the earlier v1
+sparse contract; the v2 hosted run is linked in the dense demand section
+above. Neither hosted run establishes real product demand accuracy, deployment
+persistence or a public full-stack demo.

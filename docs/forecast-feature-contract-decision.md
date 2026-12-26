@@ -23,8 +23,8 @@ present in the booking CDC source. `train_demand_forecast.py` now trains a
 separate one-product, rolling one-day candidate from a contiguous demand
 series and registers it in MLflow only when it beats seasonal naive on a
 chronological holdout. Promotion plumbing now has an isolated synthetic E2E,
-but no real-data candidate has been approved and there is no demand serving
-route.
+and an authenticated local demand inference route now consumes a promoted
+manifest. No real-data candidate has been approved or served.
 The current source event contract in
 `data_loaders/load_booking_events.py` contains `event_id`, `booking_id`,
 `event_type`, `amount_cents`, `currency_code`, and `event_time`, with event
@@ -46,8 +46,9 @@ candidate evidence only. The promotion plumbing has a synthetic-only E2E for
 missing approval, report-digest mismatch, stale alias revision and a successful
 temporary MLflow champion/manifest transition. The same product-line source is
 not integrated with CDC/warehouse history, real labels are not reconciled, and
-there is no demand serving route or real-data approval. Do not relabel the
-revenue model or present
+the authenticated route has only synthetic in-process evidence. No real-data
+approval or deployed demand service exists. Do not relabel the revenue model
+or present
 `paid_bookings` as orders created. Existing revenue training, baseline,
 candidate registration and serving evidence remain valid only for their
 stated revenue target.
@@ -78,7 +79,7 @@ audit status of `recorded`. A seeded revenue manifest remained byte-for-byte
 unchanged, verifying the demand promotion path does not overwrite the separate
 revenue model state. Its artifacts and registry were removed with the
 temporary directory. The reviewer identity and fixture are synthetic test
-inputs; this does not approve a real model or prove a serving route.
+inputs; this does not approve a real model or establish deployed serving.
 
 ## Booking feature store temporal history
 

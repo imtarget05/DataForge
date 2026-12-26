@@ -102,8 +102,8 @@ def _candidate_wape_passes(metrics: dict) -> bool:
 def _candidate_feature_contract_is_valid(candidate: dict) -> bool:
     """Require the promoted model's feature schema and temporal cutoffs to be servable."""
     if candidate.get('model_name') == 'DataForgeDailyDemand':
-        from train_demand_forecast import (CUTOFF_POLICY, FEATURES, FEATURE_VERSION,
-                                           HORIZON_DAYS, TARGET, TARGET_DEFINITION)
+        from demand_inference import (CUTOFF_POLICY, FEATURES, FEATURE_VERSION,
+                                      HORIZON_DAYS, TARGET, TARGET_DEFINITION)
         metrics = candidate.get('metrics')
         if (not isinstance(metrics, dict) or
                 candidate.get('feature_version') != FEATURE_VERSION or
@@ -116,13 +116,16 @@ def _candidate_feature_contract_is_valid(candidate: dict) -> bool:
                 candidate['product_key'] <= 0):
             return False
         try:
+            first_observed = date.fromisoformat(candidate['first_observed_date'])
             train_end = date.fromisoformat(metrics['train_end'])
             test_start = date.fromisoformat(metrics['test_start'])
             test_end = date.fromisoformat(metrics['test_end'])
             observed = date.fromisoformat(candidate['last_observed_date'])
         except (KeyError, TypeError, ValueError, OverflowError):
             return False
-        return (candidate.get('holdout_start') == test_start.isoformat() and
+        return (first_observed <= train_end and
+                candidate.get('first_observed_date') == first_observed.isoformat() and
+                candidate.get('holdout_start') == test_start.isoformat() and
                 candidate.get('holdout_end') == test_end.isoformat() and
                 test_start == train_end + timedelta(days=1) and
                 test_end == observed and test_end >= test_start)

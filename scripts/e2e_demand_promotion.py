@@ -2,13 +2,17 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import subprocess
 import sys
 import tempfile
+from datetime import timedelta
 from pathlib import Path
+from unittest.mock import patch
 
+import analytics_server
 from retraining import promote_candidate
 from train_demand_forecast import MODEL_NAME, synthetic_demand_fixture, train_candidate
 
@@ -66,12 +70,53 @@ def main() -> int:
         alias = client.get_model_version_by_alias(MODEL_NAME, 'champion')
         if str(alias.version) != str(manifest['model_version']):
             raise AssertionError('demand_promotion_alias_mismatch')
+        fixture = synthetic_demand_fixture()
+        history_end = fixture.date_key.iloc[-1]
+        payload = json.dumps({
+            'product_key': int(fixture.product_key.iloc[-1]),
+            'date': (history_end + timedelta(days=1)).isoformat(),
+            'history_start_date': (history_end - timedelta(days=13)).isoformat(),
+            'history_end_date': history_end.isoformat(),
+            'history': [int(units) for units in fixture.ordered_units.tail(14)],
+        }).encode()
+        statuses = []
+        readiness_statuses = []
+
+        def start_response(status, _headers):
+            statuses.append(status)
+
+        def start_readiness(status, _headers):
+            readiness_statuses.append(status)
+
+        environ = {
+            'PATH_INFO': '/v1/predict/demand', 'REQUEST_METHOD': 'POST',
+            'CONTENT_LENGTH': str(len(payload)), 'wsgi.input': io.BytesIO(payload),
+            'HTTP_AUTHORIZATION': 'Bearer synthetic-demand-token',
+        }
+        with patch('analytics_server.TOKEN', 'synthetic-demand-token'), \
+                patch.dict(os.environ, {'DATAFORGE_ARTIFACTS_DIR': root}):
+            response_body = b''.join(analytics_server.application(environ, start_response))
+            readiness_body = b''.join(analytics_server.application({
+                'PATH_INFO': '/readyz/demand', 'REQUEST_METHOD': 'GET',
+            }, start_readiness))
+        response = json.loads(response_body)
+        readiness = json.loads(readiness_body)
+        if (statuses != ['200 OK'] or response.get('model_name') != MODEL_NAME or
+                readiness_statuses != ['200 OK'] or readiness != {'status': 'ready'} or
+                response.get('model_version') != manifest['model_version'] or
+                response.get('feature_version') != manifest['feature_version'] or
+                response.get('target_date') != (history_end + timedelta(days=1)).isoformat() or
+                not isinstance(response.get('prediction_units'), (int, float)) or
+                response['prediction_units'] < 0):
+            raise AssertionError('demand_serving_e2e_mismatch')
         print(json.dumps({
             'result': 'PASS', 'model_name': MODEL_NAME,
             'version': manifest['model_version'], 'approval': 'synthetic_fixture',
             'missing_approval': 'blocked', 'digest_mismatch': 'rejected',
             'stale_alias': 'conflict', 'audit_status': result['audit_status'],
-            'revenue_manifest_unchanged': True,
+            'revenue_manifest_unchanged': True, 'serving': 'PASS',
+            'readiness': 'PASS',
+            'target_date': response['target_date'],
         }, sort_keys=True))
     return 0
 

@@ -89,3 +89,16 @@ environment only; it does not replace full discovery, live database/broker
 checks, the exact weekly scheduler run, or production acceptance.
 
 Hosted [run 51912257486](https://github.com/imtarget05/DataForge/actions/runs/51912257486) for commit `d990e82` completed with `ml-lifecycle` **success**, including the candidate quality-gate E2E. The full workflow remains **failure** at the enforced dependency audit in `python`: Mage requirements 266 findings across 12 packages, dbt zero, and isolated ML requirements one finding. This confirms the new workflow step on GitHub; it does not close the dependency gate or prove production retraining.
+
+## Local G09/G06 recheck, 26 Dec 2026
+
+`actionlint .github/workflows/ci.yml` and `yamllint -s
+.github/workflows/ci.yml` exited 0. The available ML review environment's
+`python -m pip check` reported no broken requirements. A live `pip-audit
+--path /private/tmp/dataforge-mlflow3-review/lib/python3.12/site-packages
+--format=json` query found one advisory: Pillow 13.0.0,
+CVE-2026-137940/GHSA-rr9w-vmjp-9cg9, with no fix version listed by the
+advisory feed. This path is the isolated ML review environment, not the
+unavailable project `.venv` or the Mage core environment. The finding remains
+open; no package was installed or changed. The workflow was not triggered,
+and this local check does not establish hosted runner behavior.

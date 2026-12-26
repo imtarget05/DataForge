@@ -2,6 +2,8 @@
 
 [Try DataForge in your browser](https://dataforge-lab-tan.pages.dev/) · Synthetic interactive simulation. The backend and its dependencies run separately.
 
+The [public browser smoke](docs/validation/public-demo-browser.md) verifies late-event reconciliation, replay, CSV and mobile behavior.
+
 This public source snapshot excludes private history and raw local execution logs. Evidence notes refer to local development revisions. Use only synthetic data and replace example credentials before running services.
 
 DataForge extends Mage OSS for reproducible transport and commerce analytics. Its local extensions cover batch and CDC quality gates, booking-grain facts and currency-safe Gold marts, authenticated BI, forecast tracking/serving/rollback, a versioned booking-history feature endpoint, explainable fraud-risk baseline and declared lineage API. Synthetic data is used; the forecast and fraud flows do not establish production model quality.

@@ -40,4 +40,43 @@ not establish a full-suite pass or isolate every failure as a code defect. No
 package was installed, and the complete project Python environment remains
 unavailable in this checkout.
 
+## Curated in-process unit subset, 26 Dec 2026
+
+To verify the existing units that do not require Mage, SQLGlot, jsonschema or
+packageurl, the available DataForge package paths were combined without
+installing packages. This exact command passed **212/212**:
+
+```sh
+PYTHONPATH=/private/tmp/df-g03-venv/lib/python3.12/site-packages \
+MLFLOW_DISABLE_AGENT_HINT=1 \
+/private/tmp/dataforge-mlflow3-review/bin/python -m unittest \
+  tests.test_analytics_request_validation \
+  tests.test_artifact_restore_contract \
+  tests.test_booking_feature_dataset \
+  tests.test_booking_image \
+  tests.test_cdc_quality_gate \
+  tests.test_ci_workflow_contract \
+  tests.test_daily_forecast_features \
+  tests.test_dashboard_pagination \
+  tests.test_dashboard_shell \
+  tests.test_feature_contract \
+  tests.test_forecast_benchmark_contract \
+  tests.test_forecast_deployment \
+  tests.test_forecast_inference_handler \
+  tests.test_forecast_kind_guard \
+  tests.test_forecast_monitoring \
+  tests.test_forecast_release_export \
+  tests.test_forecast_request_validation \
+  tests.test_forecast_server_load \
+  tests.test_fraud_history_requirement \
+  tests.test_kafka_synthetic_broker_restore_cleanup \
+  tests.test_model_manifest_path \
+  tests.test_model_promotion_api \
+  tests.test_pipeline_run_migration -q
+```
+
+This validates the listed in-process/mock contracts in the available
+environment only; it does not replace full discovery, live database/broker
+checks, the exact weekly scheduler run, or production acceptance.
+
 Hosted [run 51912257486](https://github.com/imtarget05/DataForge/actions/runs/51912257486) for commit `d990e82` completed with `ml-lifecycle` **success**, including the candidate quality-gate E2E. The full workflow remains **failure** at the enforced dependency audit in `python`: Mage requirements 266 findings across 12 packages, dbt zero, and isolated ML requirements one finding. This confirms the new workflow step on GitHub; it does not close the dependency gate or prove production retraining.

@@ -16,7 +16,27 @@ mage run . transport_revenue --test
 cat artifacts/gold_daily_revenue.csv
 ```
 
-The installed Mage 0.9.81 Python 3.12 environment reported 278 known vulnerability records across 13 packages in a `pip-audit` rerun on 2026-12-22 06:51 UTC; the package-level breakdown and dependency paths are documented in the [2026-12-21 audit](docs/security/pip-audit-2026-12-21.md) and [dependency provenance](docs/security/dependency-provenance-2026-12-21.md). The new report is in `/tmp/dataforge-pip-audit-current.json`, outside the repository. No compatibility-tested remediation is recorded, so the DataForge dependency-security gate remains open. Audit with `pip-audit --path .venv/lib/python3.12/site-packages --format=json` and review results against the selected environment; the feed and counts can change. `SBOM.cdx.json` is the CycloneDX inventory generated from that local installed environment (230 components, each with a canonical PyPI PURL); CI regenerates from `requirements.txt` and enriches PURLs before upload. Compare artifacts to identify resolver drift. Trivy can now resolve the Python package identities in this SBOM; see the dated local scan evidence in `docs/security/sbom-purl-validation-2026-12-21.md`.
+The historical Mage 0.9.81 Python 3.12 audit reported 278 vulnerability
+records across 13 packages on 2026-12-22. Its report is
+`/tmp/dataforge-pip-audit-2026-12-22T1636.json`, outside the repository.
+
+The 2026-12-26 audit of the existing temporary core verification environment
+found 264 findings across 12 packages, four without a fix version in the
+advisory response. A separate ML review environment found one Pillow 13.0.0
+advisory. Their reports and environment limits are recorded in the
+[local CI and security recheck](docs/validation/ci-ml-lifecycle-contract.md);
+`/tmp/dataforge-pip-audit-current.json` is the ML review report, not the core
+report. No compatibility-tested remediation is recorded, so the DataForge
+dependency-security gate remains open. Audit the selected environment with
+`pip-audit --path .venv/lib/python3.12/site-packages --format=json`; the feed
+and counts can change.
+
+`SBOM.cdx.json` is the CycloneDX inventory generated from the earlier local
+installed environment (230 components, each with a canonical PyPI PURL); CI
+regenerates from `requirements.txt` and enriches PURLs before upload. Compare
+artifacts to identify resolver drift. Trivy can now resolve the Python package
+identities in this SBOM; see the dated local scan evidence in
+`docs/security/sbom-purl-validation-2026-12-21.md`.
 
 For the local PostgreSQL event-ledger and Gold mart path, install the pinned adapter and pass the connection through the environment:
 

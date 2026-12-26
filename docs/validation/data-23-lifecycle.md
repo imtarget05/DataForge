@@ -7,3 +7,30 @@ Run `.venv/bin/python -m scripts.e2e_forecast_rollback` from the repository root
 - Corrupting the local manifest run ID caused readiness and prediction to return 503. Unauthenticated rollback returned 401. Authorized rollback from v2 to v1 recorded an audit entry, cleared one monitoring window and restored successful prediction with the original run ID.
 
 Both versions were trained on the same fixture. The configured local operator is synthetic. This does not establish production identity, a negative quality-gate deployment test, real traffic, cross-process serving or Kubernetes rollback.
+
+## Negative promotion-path follow-up
+
+The in-process E2E now also injects a pending candidate manifest tied with the
+seasonal-naive baseline and one with WAPE 0.01 above it. Each case goes through
+the promotion function and authenticated WSGI promotion route; the expected
+result is a blocked metric gate, HTTP 422, unchanged champion alias, and no
+serving manifest or promotion audit file. The original better candidate is
+then restored for the existing positive approval path. Both cases reuse the
+better candidate's model artifact and change only the synthetic manifest
+metric, so they exercise the promotion guard rather than training a genuinely
+underperforming model.
+
+This added path is **not yet verified** in the current checkout. On the
+available Python 3.12 interpreter, `python3.12 -m scripts.e2e_forecast_retraining`
+stopped at import because `mlflow` is not installed. The focused command
+`python3.12 -m unittest tests.test_retraining_gate tests.test_model_promotion_api -q`
+could not load the tests because `pandas` and `psycopg2` are unavailable.
+No dependencies were installed. `python3.12 -m py_compile
+scripts/e2e_forecast_retraining.py` and `git diff --check` passed. DATA-23
+negative promotion-to-deployment acceptance therefore remains open pending a
+preconfigured compatible local runtime; no production or cluster claim follows
+from the added code.
+
+## MLflow 3.18.2 compatibility, 26 Dec 2026
+
+A fresh isolated Python 3.12 ML environment passed `pip check`, 32 focused tests and the synthetic end-to-end forecast rollback drill with the updated `requirements-ml.txt`. The drill verified approved version 1, approved version 2, rejected digest and restoration of version 1. This does not verify the Mage scheduler or the full core dependency set. Hosted CI and audit results for the changed pin must be checked separately.

@@ -3,12 +3,30 @@ name: DataForge CI
 "on":
   push:
   pull_request:
+permissions:
+  contents: read
 jobs:
   python:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: synthetic-ci-only
+          POSTGRES_DB: dataforge_gold_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fixture -d dataforge_gold_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       # actions/checkout v4.2.2
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
       # actions/setup-python v5.6.0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
@@ -85,6 +103,15 @@ jobs:
           daily_forecast_features.py retraining.py train_forecast.py
           train_fraud_model.py
           scripts data_exporters data_loaders infra transformers tests
+      - name: Gold publication and Mage pipeline on isolated PostgreSQL
+        if: ${{ always() && steps.install-requirements.outcome == 'success' }}
+        timeout-minutes: 10
+        env:
+          DATAFORGE_E2E_GOLD_DATABASE_URL: >-
+            postgresql://fixture:synthetic-ci-only@127.0.0.1:5432/dataforge_gold_ci
+          DATAFORGE_E2E_GOLD_ISOLATED: '1'
+          MAGE_DISABLE_TRACKING: '1'
+        run: python -m scripts.e2e_gold_publication --mage
   ml-lifecycle:
     runs-on: ubuntu-latest
     timeout-minutes: 15

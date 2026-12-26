@@ -8,6 +8,16 @@ import yaml
 
 
 class CiWorkflowContractTests(unittest.TestCase):
+    def test_workflow_token_is_read_only_and_checkout_does_not_persist_credentials(self):
+        path = Path(__file__).resolve().parents[1] / '.github/workflows/ci.yml'
+        workflow = yaml.safe_load(path.read_text())
+        self.assertEqual(workflow['permissions'], {'contents': 'read'})
+        checkouts = [step for job in workflow['jobs'].values() for step in job['steps']
+                     if step.get('uses', '').startswith('actions/checkout@')]
+        self.assertEqual(len(checkouts), 2)
+        self.assertTrue(all(step.get('with', {}).get('persist-credentials') is False
+                            for step in checkouts))
+
     def test_ml_lifecycle_job_runs_candidate_quality_and_rollback_e2es(self):
         path = Path(__file__).resolve().parents[1] / '.github/workflows/ci.yml'
         workflow = yaml.safe_load(path.read_text())

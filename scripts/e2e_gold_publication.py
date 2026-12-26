@@ -8,6 +8,8 @@ from concurrent.futures import ProcessPoolExecutor
 import shutil
 import sys
 import subprocess
+import uuid
+from urllib.parse import urlparse
 
 import pandas as pd
 import psycopg2
@@ -178,15 +180,43 @@ def exercise(dsn):
     print('PASS full publication, amount drift and missing booking rollback, schema rejection, one manifest')
 
 
+def validated_ci_database_url(environment):
+    url = environment.get('DATAFORGE_E2E_GOLD_DATABASE_URL')
+    if not url or environment.get('DATAFORGE_E2E_GOLD_ISOLATED') != '1':
+        raise ValueError('gold_ci_database_not_explicitly_isolated')
+    parsed = urlparse(url)
+    if (parsed.scheme not in ('postgres', 'postgresql') or parsed.hostname != '127.0.0.1'
+            or parsed.path != '/dataforge_gold_ci' or parsed.username != 'fixture'
+            or parsed.port is None or parsed.query or parsed.fragment):
+        raise ValueError('gold_ci_database_identity_invalid')
+    return url
+
+
+def run_ci_database(environment):
+    base = validated_ci_database_url(environment)
+    schema = 'gold_fixture_' + uuid.uuid4().hex
+    with psycopg2.connect(base) as db, db.cursor() as cursor:
+        cursor.execute('CREATE SCHEMA ' + schema)
+    try:
+        dsn = psycopg2.extensions.make_dsn(base, options='-csearch_path=' + schema)
+        exercise(dsn)
+    finally:
+        with psycopg2.connect(base) as db, db.cursor() as cursor:
+            cursor.execute('DROP SCHEMA ' + schema + ' CASCADE')
+
+
 if __name__ == '__main__':
-    with tempfile.TemporaryDirectory(dir='/tmp') as directory:
-        cluster = str(Path(directory) / 'pg')
-        subprocess.run(['initdb', '-D', cluster, '-A', 'trust', '-U', 'fixture', '--no-locale'],
-                       check=True, stdout=subprocess.DEVNULL)
-        ctl = ['pg_ctl', '-D', cluster, '-w']
-        subprocess.run(ctl + ['-l', directory + '/server.log', '-o',
-                              f"-h '' -k {directory}", 'start'], check=True)
-        try:
-            exercise(f'host={directory} dbname=postgres user=fixture port=5432')
-        finally:
-            subprocess.run(ctl + ['stop'], check=True)
+    if os.environ.get('DATAFORGE_E2E_GOLD_DATABASE_URL'):
+        run_ci_database(os.environ)
+    else:
+        with tempfile.TemporaryDirectory(dir='/tmp') as directory:
+            cluster = str(Path(directory) / 'pg')
+            subprocess.run(['initdb', '-D', cluster, '-A', 'trust', '-U', 'fixture', '--no-locale'],
+                           check=True, stdout=subprocess.DEVNULL)
+            ctl = ['pg_ctl', '-D', cluster, '-w']
+            subprocess.run(ctl + ['-l', directory + '/server.log', '-o',
+                                  f"-h '' -k {directory}", 'start'], check=True)
+            try:
+                exercise(f'host={directory} dbname=postgres user=fixture port=5432')
+            finally:
+                subprocess.run(ctl + ['stop'], check=True)

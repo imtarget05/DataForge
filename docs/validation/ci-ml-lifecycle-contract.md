@@ -51,7 +51,7 @@ environment remains unavailable in this checkout.
 
 To verify the existing units that do not require Mage, SQLGlot, jsonschema or
 packageurl, the available DataForge package paths were combined without
-installing packages. This exact command passed **225/225**:
+installing packages. This exact command passed **226/226**:
 
 ```sh
 PYTHONPATH=/private/tmp/df-g03-venv/lib/python3.12/site-packages \
@@ -121,3 +121,14 @@ could not import in the available temporary dbt environment: its SQLGlot
 package is not importable, and no dependencies were installed. Thus this is
 YAML lint evidence only; dbt parsing, SQL contract tests and warehouse
 execution remain unverified.
+
+## G09 workflow token scope, 26 Dec 2026
+
+The workflow now grants `GITHUB_TOKEN` only `contents: read`; omitted
+permissions are disabled. Both checkout steps set `persist-credentials:
+false`; the isolated PostgreSQL fixture URL is folded to satisfy strict line
+length lint. `actionlint .github/workflows/ci.yml` and strict yamllint over the
+workflow and dbt metadata passed, and
+`tests.test_ci_workflow_contract -v` passed **5/5**, including the new
+least-privilege assertion. No remote workflow was triggered, so hosted
+artifact upload and runner behavior have not been revalidated.

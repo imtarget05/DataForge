@@ -102,3 +102,13 @@ advisory feed. This path is the isolated ML review environment, not the
 unavailable project `.venv` or the Mage core environment. The finding remains
 open; no package was installed or changed. The workflow was not triggered,
 and this local check does not establish hosted runner behavior.
+
+## dbt project metadata static recheck, 26 Dec 2026
+
+`yamllint -s dbt/models/sources.yml dbt/models/lineage.yml
+dbt/dbt_project.yml dbt/profiles.yml` now exits 0. The project and profile
+YAML include explicit document starts. `tests.test_dbt_source_test_syntax`
+could not import in the available temporary dbt environment: its SQLGlot
+package is not importable, and no dependencies were installed. Thus this is
+YAML lint evidence only; dbt parsing, SQL contract tests and warehouse
+execution remain unverified.

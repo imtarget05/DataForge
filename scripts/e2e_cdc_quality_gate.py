@@ -55,7 +55,8 @@ def _utc_instant(value):
 
 def quality_gate_failures(*, source_rows, source_unique, sink_rows, sink_unique,
                           raw_rows, raw_unique, quarantined_rows, quarantine_unique,
-                          quarantine_reasons, minimum_quarantines, mismatches,
+                          orphan_quarantine_rows, quarantine_reasons,
+                          minimum_quarantines, mismatches,
                           source_by_currency, sink_by_currency) -> list[str]:
     failures = []
     if source_rows != source_unique:
@@ -70,6 +71,8 @@ def quality_gate_failures(*, source_rows, source_unique, sink_rows, sink_unique,
         failures.append('raw_coordinate_uniqueness')
     if quarantined_rows != quarantine_unique:
         failures.append('quarantine_coordinate_uniqueness')
+    if orphan_quarantine_rows:
+        failures.append('orphan_quarantine_coordinate')
     if type(minimum_quarantines) is not int or minimum_quarantines <= 0:
         failures.append('invalid_minimum_quarantine_count')
     # A configured floor is useful only when the fixture is expected to
@@ -118,6 +121,14 @@ def main() -> int:
             raw = cursor.fetchone()
             cursor.execute('SELECT count(*), count(DISTINCT (topic, partition_id, kafka_offset)) FROM cdc_quarantine_events')
             quarantined = cursor.fetchone()
+            cursor.execute('''SELECT count(*)
+                                FROM cdc_quarantine_events AS quarantine
+                                LEFT JOIN raw_cdc_events AS raw
+                                  ON raw.topic = quarantine.topic
+                                 AND raw.partition_id = quarantine.partition_id
+                                 AND raw.kafka_offset = quarantine.kafka_offset
+                               WHERE raw.topic IS NULL''')
+            orphan_quarantine_rows = cursor.fetchone()[0]
             cursor.execute('SELECT reason, count(*) FROM cdc_quarantine_events GROUP BY reason ORDER BY reason')
             reasons = dict(cursor.fetchall())
             cursor.execute('''SELECT event_id,booking_id,event_type,currency_code,amount_cents,event_time,is_deleted
@@ -141,6 +152,7 @@ def main() -> int:
         'source_by_currency': source_by_currency, 'sink_by_currency': sink_by_currency,
         'raw_cdc_rows': raw[0], 'raw_unique_coordinates': raw[1],
         'quarantined_rows': quarantined[0], 'quarantine_unique_coordinates': quarantined[1],
+        'orphan_quarantine_rows': orphan_quarantine_rows,
         'quarantine_reasons': reasons,
         'missing_or_mismatched_source_events': missing_or_mismatched_source_events,
     }
@@ -149,6 +161,7 @@ def main() -> int:
         sink_rows=sink[0], sink_unique=sink[2],
         raw_rows=raw[0], raw_unique=raw[1],
         quarantined_rows=quarantined[0], quarantine_unique=quarantined[1],
+        orphan_quarantine_rows=orphan_quarantine_rows,
         quarantine_reasons=reasons, minimum_quarantines=minimum_quarantines,
         mismatches=missing_or_mismatched_source_events,
         source_by_currency=source_by_currency, sink_by_currency=sink_by_currency)

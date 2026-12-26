@@ -17,6 +17,7 @@ def healthy_args():
         'sink_rows': 2, 'sink_unique': 2,
         'raw_rows': 3, 'raw_unique': 3,
         'quarantined_rows': 1, 'quarantine_unique': 1,
+        'orphan_quarantine_rows': 0,
         'quarantine_reasons': {'invalid_amount_cents': 1},
         'minimum_quarantines': 1, 'mismatches': 0,
         'source_by_currency': {'USD': (1, 1), 'EUR': (1, 1)},
@@ -35,7 +36,7 @@ class CdcQualityGateTests(unittest.TestCase):
             return raw_connection, connection
 
         warehouse, warehouse_session = connection_with(
-            [(1, 0, 1), (2, 2), (1, 1)],
+            [(1, 0, 1), (2, 2), (1, 1), (0,)],
             [[('USD', 1, 1)], [('invalid_amount', 1)],
              [('event-1', 'booking-1', 'paid', 'USD', 100,
                '2026-12-20T10:00:00Z', False)]])
@@ -143,6 +144,11 @@ class CdcQualityGateTests(unittest.TestCase):
         args = healthy_args()
         args['quarantine_reasons'] = {'invalid_amount_cents': 2}
         self.assertEqual(quality_gate_failures(**args), ['quarantine_reason_counts'])
+
+    def test_quarantine_coordinate_without_raw_record_fails(self):
+        args = healthy_args()
+        args['orphan_quarantine_rows'] = 1
+        self.assertEqual(quality_gate_failures(**args), ['orphan_quarantine_coordinate'])
 
     def test_clean_window_with_no_quarantines_passes_positive_quarantine_floor(self):
         args = healthy_args()

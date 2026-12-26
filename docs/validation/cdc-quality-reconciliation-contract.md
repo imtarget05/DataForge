@@ -86,6 +86,20 @@ available Python 3.12 ML environment. The curated Python 3.12 contract suite
 passed **232/232** after the change. These checks do not prove real Kafka or
 Mage behavior.
 
+## Quarantine/raw coordinate integrity, 26 Dec 2026
+
+The warehouse quality gate now counts quarantine coordinates absent from
+`raw_cdc_events` in its read-only repeatable-read snapshot and fails with
+`orphan_quarantine_coordinate` if any exist. The focused contract suite passed
+**16/16** using the local Python 3.12 environment. A read-only execution
+against the existing local PostgreSQL source and warehouse reported zero orphan
+quarantine coordinates among 73 quarantine rows. Its overall result was
+**FAIL**: the source held 19 active events while the sink held 35, with 20
+missing or mismatched source identities and a currency-grain mismatch. Those
+pre-existing mutable local fixtures cannot be used as a clean release gate;
+the new integrity subcheck passes, while source/sink reconciliation remains
+open for this dataset.
+
 ## Warehouse snapshot alignment, 26 Dec 2026
 
 The gate previously opened one warehouse read-only `REPEATABLE READ` session

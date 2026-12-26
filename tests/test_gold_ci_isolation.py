@@ -1,7 +1,7 @@
 """Fail-closed identity checks for the hosted Gold publication fixture."""
 import unittest
 
-from scripts.e2e_gold_publication import validated_ci_database_url
+from scripts.gold_ci_isolation import validated_ci_database_url
 
 
 class GoldCiIsolationTests(unittest.TestCase):
@@ -19,7 +19,15 @@ class GoldCiIsolationTests(unittest.TestCase):
              'DATAFORGE_E2E_GOLD_ISOLATED': '1'},
             {'DATAFORGE_E2E_GOLD_DATABASE_URL': url.replace('fixture:', 'admin:'),
              'DATAFORGE_E2E_GOLD_ISOLATED': '1'},
+            {'DATAFORGE_E2E_GOLD_DATABASE_URL': url.replace('postgresql://', 'mysql://'),
+             'DATAFORGE_E2E_GOLD_ISOLATED': '1'},
+            {'DATAFORGE_E2E_GOLD_DATABASE_URL': url.replace('synthetic-ci-only', 'other-password'),
+             'DATAFORGE_E2E_GOLD_ISOLATED': '1'},
+            {'DATAFORGE_E2E_GOLD_DATABASE_URL': url.replace(':5432/', ':5433/'),
+             'DATAFORGE_E2E_GOLD_ISOLATED': '1'},
             {'DATAFORGE_E2E_GOLD_DATABASE_URL': url + '?sslmode=disable',
+             'DATAFORGE_E2E_GOLD_ISOLATED': '1'},
+            {'DATAFORGE_E2E_GOLD_DATABASE_URL': url + '#untrusted',
              'DATAFORGE_E2E_GOLD_ISOLATED': '1'},
         ):
             with self.subTest(environment=environment):

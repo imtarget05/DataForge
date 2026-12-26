@@ -51,7 +51,7 @@ environment remains unavailable in this checkout.
 
 To verify the existing units that do not require Mage, SQLGlot, jsonschema or
 packageurl, the available DataForge package paths were combined without
-installing packages. This exact command passed **226/226**:
+installing packages. This exact command passed **227/227**:
 
 ```sh
 PYTHONPATH=/private/tmp/df-g03-venv/lib/python3.12/site-packages \
@@ -76,6 +76,7 @@ MLFLOW_DISABLE_AGENT_HINT=1 \
   tests.test_forecast_request_validation \
   tests.test_forecast_server_load \
   tests.test_fraud_history_requirement \
+  tests.test_gold_ci_isolation \
   tests.test_kafka_synthetic_broker_restore_cleanup \
   tests.test_model_manifest_path \
   tests.test_model_promotion_api \
@@ -130,5 +131,17 @@ false`; the isolated PostgreSQL fixture URL is folded to satisfy strict line
 length lint. `actionlint .github/workflows/ci.yml` and strict yamllint over the
 workflow and dbt metadata passed, and
 `tests.test_ci_workflow_contract -v` passed **5/5**, including the new
-least-privilege assertion. No remote workflow was triggered, so hosted
-artifact upload and runner behavior have not been revalidated.
+least-privilege assertion. A concurrent push placed `fe0a848` on `origin/main`
+and started run [51927267791](https://github.com/imtarget05/DataForge/actions/runs/51927267791)
+before this session detected it. I submitted cancellation and verified the
+run concluded `cancelled`: `ml-lifecycle` had passed, while `python` was
+cancelled during requirements installation and later steps were skipped. The
+hosted Gold E2E and full workflow therefore have no completed hosted evidence.
+This session did not run a push or workflow-trigger command.
+
+The exact loopback database guard lives in `scripts/gold_ci_isolation.py` so
+its URL identity checks do not import Mage. `tests.test_gold_ci_isolation -v`
+passed **1/1** with synthetic URLs; wrong scheme, host, port, database, user,
+password, missing isolation marker, query and fragment are rejected before
+any database connection. No PostgreSQL service was contacted by this unit
+test.

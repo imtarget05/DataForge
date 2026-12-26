@@ -9,6 +9,33 @@
 - The available daily forecast fixture is not a canonical per-booking event history aligned to those point-in-time snapshots. A join or ad hoc group-by would invent the treatment of event dates, cancellations, mixed currencies and forecast cutoffs.
 - The optional PostgreSQL daily loader reads the current `canonical_booking_events` sink, excludes tombstones, and filters by `event_time`. That sink overwrites older event state, so this query cannot reconstruct what was visible at a historical forecast origin before a later correction. It now checks the latest canonical `updated_at` and rejects a cutoff earlier than that mutation boundary, with the boundary check and row scan on one read-only repeatable-read snapshot. A cutoff at/after the boundary is only a current-state snapshot, not proof of strict historical point-in-time training; exact origin visibility still requires immutable history and an approved label contract.
 
+## DATA-08 acceptance boundary
+
+The portfolio spec calls DATA-08 **Demand Forecasting** and describes daily
+order/product demand. The implemented candidate forecasts `revenue_cents`, so
+its current metrics establish revenue forecasting only; they do not establish
+the named demand target. The current source event contract in
+`data_loaders/load_booking_events.py` contains `event_id`, `booking_id`,
+`event_type`, `amount_cents`, `currency_code`, and `event_time`, with event
+types `booking.paid.v1` and `booking.cancelled.v1`. It has no order creation
+timestamp or separate order-submitted event. The CDC loader selects the latest
+event state per booking and sets the fact date from that latest event time.
+Consequently, Gold `paid_bookings` is a count of current paid booking states
+grouped by their latest state event date, not a proven count of orders created
+on that date. A later cancellation can move a booking to a different date and
+remove it from the paid count. The synthetic revenue fixture cannot supply
+missing demand labels.
+
+DATA-08 remains **PARTIAL** until the source and target contract defines the
+demand unit (for example submitted orders versus completed paid bookings),
+the event date and forecast horizon, and cancellation/late-correction policy.
+The resulting training labels must be derivable from immutable or otherwise
+time-aligned source history, partitioned by any relevant currency/product
+grain, and reconciled to source events. Do not relabel the revenue model or
+present `paid_bookings` as orders created without those conditions. Existing
+revenue training, baseline, candidate registration and serving evidence remain
+valid only for their stated revenue target.
+
 ## Booking feature store temporal history
 
 `booking-history-v1` now has an immutable

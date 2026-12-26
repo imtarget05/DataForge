@@ -12,8 +12,11 @@ A separate [synthetic portfolio star-schema builder](docs/validation/data-wareho
 models order-line sales, customers, products, inventory snapshots and daily
 demand from dedicated fixtures. Run `python3 scripts/build_portfolio_marts.py
 --output-dir /private/tmp/dataforge-portfolio-marts` to inspect its CSV output.
-The booking CDC source does not contain these fields, and this builder is not
-yet a scheduled or database-backed warehouse pipeline.
+The booking CDC source does not contain these fields. A separate Mage graph
+publishes versioned snapshots to `dataforge_portfolio`, and the authenticated
+BI dashboard exposes those current views when published. The pipeline is
+verified with synthetic fixtures; it is not connected to real CommerceX
+order-line data.
 
 ## Local run
 

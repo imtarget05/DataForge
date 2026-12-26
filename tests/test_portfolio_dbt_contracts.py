@@ -16,6 +16,12 @@ from tests.test_portfolio_marts import sample_inputs
 
 
 ROOT = Path(__file__).resolve().parents[1]
+E2E_SOURCE_TABLES = {
+    'current_fact_sales_order_line',
+    'current_mart_sales_performance',
+    'current_mart_customer_analytics',
+    'current_mart_demand_daily',
+}
 CONTRACTS = {
     'portfolio_sales_reconciles_to_fact.sql': {
         'current_fact_sales_order_line': 'current_fact_sales_order_line',
@@ -59,11 +65,11 @@ def _insert_frame(connection: sqlite3.Connection, name: str, frame: pd.DataFrame
 
 def _render_test(filename: str) -> str:
     template = (ROOT / 'dbt/tests' / filename).read_text()
-    for source_name, table_name in CONTRACTS[filename].items():
-        if source_name == 'mutation':
-            continue
+    for table_name in sorted(E2E_SOURCE_TABLES):
         template = template.replace(
-            "{{ source('portfolio', '" + source_name + "') }}", table_name)
+            "{{ source('portfolio', '" + table_name + "') }}", table_name)
+    if '{{' in template or '}}' in template:
+        raise AssertionError(f'portfolio_dbt_unresolved_source: {filename}')
     return re.sub(r'::bigint\b', '', template, flags=re.IGNORECASE)
 
 
@@ -81,6 +87,17 @@ class PortfolioDbtContractTests(unittest.TestCase):
         self.assertEqual(tables['current_fact_sales_order_line']['meta']['grain'], 'order_line_id')
         self.assertEqual(tables['current_mart_demand_daily']['meta']['grain'],
                          'date_key,product_key')
+
+    def test_sql_sources_are_resolved_by_the_isolated_postgres_harness(self):
+        harness = (ROOT / 'scripts/e2e_portfolio_marts_ci.py').read_text()
+        for filename in CONTRACTS:
+            sql = (ROOT / 'dbt/tests' / filename).read_text()
+            source_names = re.findall(r"source\('portfolio', '([^']+)'\)", sql)
+            self.assertTrue(source_names, filename)
+            for name in source_names:
+                with self.subTest(test=filename, source=name):
+                    self.assertIn(f"'{name}'", harness)
+                    self.assertIn(name, E2E_SOURCE_TABLES)
 
     def test_all_portfolio_reconciliations_pass_on_synthetic_builder_output(self):
         lines, inventory = sample_inputs()

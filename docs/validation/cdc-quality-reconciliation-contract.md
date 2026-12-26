@@ -136,3 +136,7 @@ exit 1. Restoring 100 cents returned `PASS` and exit 0 again. The cluster
 was stopped after the run. This tests real SQL, connection configuration and
 the amount comparison on synthetic tables; it does not prove a distributed
 snapshot across the two databases, live Debezium replay or production quality.
+
+## Current in-process rerun, 26 Dec 2026
+
+`PYTHONPATH=/private/tmp/dataforge-test-bootstrap:/opt/homebrew/lib/python3.15/site-packages MLFLOW_DISABLE_AGENT_HINT=1 python3 -m unittest tests.test_cdc_quality_gate -v` passed **16/16**. These unit tests mock both databases and cover reconciliation, currency, raw/quarantine coordinates, threshold handling and read-only snapshot setup. No source or warehouse database was queried in this rerun; the live quality gate remains unverified against a clean, aligned source/sink pair.

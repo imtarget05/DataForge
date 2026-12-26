@@ -26,10 +26,9 @@ python3 scripts/build_portfolio_marts.py --output-dir /private/tmp/dataforge-por
 The eight tests passed. The CLI returned `PASS` with four dimensions, one fact
 and four marts: 3 customer, 6 date, 2 product, 2 warehouse, 6 order-line, 4
 customer analytics, 5 demand, 4 inventory and 6 sales rows. Outputs are local
-CSV files from checked synthetic fixtures. The current code does not load
-these marts into PostgreSQL, schedule them in Mage, apply warehouse access
-control or connect them to real CommerceX order data. Those remain delivery
-work before claiming an integrated enterprise warehouse.
+CSV files from checked synthetic fixtures. The later publisher section records
+separate Mage/PostgreSQL evidence. No fixture or hosted test connects these
+product-line rows to verified CommerceX source data.
 
 Hosted [DataForge run 51944514536](https://github.com/imtarget05/DataForge/actions/runs/51944514536)
 at `ae3fc37` passed **435/435** Python unit tests, including the eight mart
@@ -73,13 +72,38 @@ allowlisting, bounded limits, injection rejection, read-only query shape and
 missing-database behavior; the UI has not been exercised against a deployed
 warehouse in this session.
 
+The dbt source catalog now includes the namespaced portfolio facts and current
+mart views. Three singular SQL checks reconcile Sales metrics to order-line
+facts, Customer metrics to order-line facts, and Demand units to Sales units
+across currencies. Their in-process tests execute the SQL against builder
+output, then corrupt each mart in turn and confirm its check returns a failure
+row. A fourth contract test verifies that every dbt source name is included in
+the isolated PostgreSQL harness's macro resolver. These are synthetic SQL
+contract checks; the dbt CLI itself was not run.
+
+The CI-only PostgreSQL harness has since been extended to execute these three
+SQL checks, verify authenticated API reads against published rows, and publish
+a changed second batch to check that current views ignore the prior snapshot.
+Hosted [run 51947894129](https://github.com/imtarget05/DataForge/actions/runs/51947894129)
+at `3beb61e` passed **454/454** unit tests and the isolated PostgreSQL step
+reported `PASS portfolio Mage CLI replay, version change, authenticated API
+and reconciliation SQL`. The step published the same fixture twice, then
+published a changed discount as batch two; current sales revenue moved from
+3,350 to 3,400 cents without counting the first batch twice. The API served
+all four current mart datasets with a valid test token, returned 401 for a
+wrong token and 404 for an unknown dataset. This is a hosted CI fixture run,
+not a public deployment or connection to real CommerceX data. The workflow
+as a whole remains red: `pip-audit` found 266 known vulnerabilities in 12
+packages of the pinned Mage dependency chain.
+
 ## Remaining acceptance boundary
 
-DATA-06 remains **PARTIAL** until this shape is published through the DataForge
-Mage/warehouse path and reconciled against a verified order-line source.
-DATA-07 remains **PARTIAL**: the authenticated BI route and dashboard view are
-implemented, but this session has not verified them against a deployed
-warehouse or live published mart snapshot. DATA-08 now has a defined synthetic target of
+DATA-06 remains **PARTIAL**: hosted CI verified synthetic publication through
+the DataForge Mage/PostgreSQL path, but there is no verified order-line source
+or reconciliation against real CommerceX data.
+DATA-07 remains **PARTIAL**: the authenticated BI route read a published
+snapshot in hosted CI, but the dashboard has not been exercised against a
+deployed warehouse or real order-line source. DATA-08 now has a defined synthetic target of
 gross booked units per UTC order date and product, including cancelled lines;
 it remains **PARTIAL** because no demand model, chronological benchmark,
 MLflow candidate or serving contract exists for that target. The existing

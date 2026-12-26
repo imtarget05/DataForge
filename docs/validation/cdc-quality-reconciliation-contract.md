@@ -73,5 +73,20 @@ snapshot; no distributed snapshot or watermark alignment is claimed.
 
 `python3 -m unittest tests.test_cdc_quality_gate -v` passed **15/15** with
 two mocked database sessions, confirming warehouse metrics and canonical
-rows are read through one connection. A hosted CI rerun is required before
-accepting the change on the pinned project dependency set.
+rows are read through one connection. The hosted CI rerun below verifies this
+on the pinned project dependency set.
+
+The hosted [DataForge CI run 51930911568](https://github.com/imtarget05/DataForge/actions/runs/51930911568)
+at `d5d9bd0` passed **415/415** unit tests, the browser and ML jobs, and the
+isolated PostgreSQL Gold/Mage fixture. The Python job and overall workflow
+still failed at the strict dependency audit; this does not close G06.
+
+An additional local drill created two disposable PostgreSQL databases on a
+loopback native cluster, `source_fixture` and `warehouse_fixture`. A matching
+one-event source and canonical state, plus an unmatched deleted tombstone,
+returned `PASS`, reconciliation count 0 and exit 0. Changing the canonical
+amount from 100 to 101 cents returned `FAIL`, reconciliation count 1 and
+exit 1. Restoring 100 cents returned `PASS` and exit 0 again. The cluster
+was stopped after the run. This tests real SQL, connection configuration and
+the amount comparison on synthetic tables; it does not prove a distributed
+snapshot across the two databases, live Debezium replay or production quality.

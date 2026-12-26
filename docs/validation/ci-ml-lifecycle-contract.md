@@ -18,3 +18,5 @@ These checks validate the workflow definition and its local contract only. The
 hosted job was not triggered, and the new candidate quality-gate E2E was not run
 in the current local interpreter because `mlflow` is unavailable there. No
 dependency was installed, and no push or remote CI action was made.
+
+Hosted [run 51912257486](https://github.com/imtarget05/DataForge/actions/runs/51912257486) for commit `d990e82` completed with `ml-lifecycle` **success**, including the candidate quality-gate E2E. The full workflow remains **failure** at the enforced dependency audit in `python`: Mage requirements 266 findings across 12 packages, dbt zero, and isolated ML requirements one finding. This confirms the new workflow step on GitHub; it does not close the dependency gate or prove production retraining.

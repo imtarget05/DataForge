@@ -126,6 +126,15 @@ jobs:
           DATAFORGE_E2E_GOLD_ISOLATED: '1'
           MAGE_DISABLE_TRACKING: '1'
         run: python -m scripts.e2e_gold_publication --mage
+      - name: Portfolio mart Mage publication on isolated PostgreSQL
+        if: ${{ always() && steps.install-requirements.outcome == 'success' }}
+        timeout-minutes: 8
+        env:
+          DATAFORGE_E2E_GOLD_DATABASE_URL: >-
+            postgresql://fixture:synthetic-ci-only@127.0.0.1:5432/dataforge_gold_ci
+          DATAFORGE_E2E_GOLD_ISOLATED: '1'
+          MAGE_DISABLE_TRACKING: '1'
+        run: python -m scripts.e2e_portfolio_marts_ci
   ml-lifecycle:
     runs-on: ubuntu-latest
     timeout-minutes: 15

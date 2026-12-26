@@ -1,0 +1,65 @@
+"""Run the synthetic portfolio Mage graph against the CI-only PostgreSQL DB."""
+from __future__ import annotations
+
+import os
+import subprocess
+import tempfile
+from contextlib import closing
+from pathlib import Path
+
+import psycopg2
+
+from scripts.gold_ci_isolation import validated_ci_database_url
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SCHEMA = 'dataforge_portfolio'
+
+
+def _snapshot(url: str) -> tuple[int, tuple, int, int, int]:
+    with closing(psycopg2.connect(url)) as connection, connection.cursor() as cursor:
+        cursor.execute(f'SELECT count(*) FROM {SCHEMA}.batch_runs')
+        batches = cursor.fetchone()[0]
+        cursor.execute(f'SELECT count(*), sum(revenue_cents) FROM {SCHEMA}.current_mart_sales_performance')
+        sales = cursor.fetchone()
+        cursor.execute(f'SELECT count(*) FROM {SCHEMA}.current_fact_sales_order_line')
+        facts = cursor.fetchone()[0]
+        cursor.execute(f'SELECT count(*) FROM {SCHEMA}.current_mart_demand_daily')
+        demand = cursor.fetchone()[0]
+        cursor.execute(f'SELECT count(*) FROM {SCHEMA}.current_mart_inventory_snapshot')
+        inventory = cursor.fetchone()[0]
+    return batches, sales, facts, demand, inventory
+
+
+def main() -> int:
+    url = validated_ci_database_url(os.environ)
+    with closing(psycopg2.connect(url)) as connection, connection.cursor() as cursor:
+        cursor.execute('SELECT to_regnamespace(%s)', (SCHEMA,))
+        if cursor.fetchone()[0] is not None:
+            raise RuntimeError('portfolio_ci_schema_not_empty')
+    try:
+        with tempfile.TemporaryDirectory(prefix='dataforge-portfolio-mage-') as home:
+            environment = dict(os.environ, HOME=home, DATAFORGE_DATABASE_URL=url,
+                               MAGE_DISABLE_TRACKING='1')
+            environment['PYTHONPATH'] = str(ROOT)
+            for attempt in (1, 2):
+                completed = subprocess.run(
+                    ['mage', 'run', '.', 'portfolio_marts', '--test'], cwd=ROOT,
+                    env=environment, capture_output=True, text=True, timeout=180,
+                )
+                if completed.returncode:
+                    raise RuntimeError(f'portfolio_mage_run_{attempt}_failed: '
+                                       + (completed.stdout + completed.stderr)[-2000:])
+                expected = (1, (6, 3350), 6, 5, 4)
+                actual = _snapshot(url)
+                if actual != expected:
+                    raise AssertionError(f'portfolio_mart_snapshot_mismatch: {actual!r}')
+        print('PASS portfolio Mage CLI publication and idempotent replay')
+        return 0
+    finally:
+        with closing(psycopg2.connect(url)) as connection, connection, connection.cursor() as cursor:
+            cursor.execute(f'DROP SCHEMA IF EXISTS {SCHEMA} CASCADE')
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

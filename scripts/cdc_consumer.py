@@ -26,7 +26,7 @@ MAX_JSON_NESTING = 256
 
 
 def _has_excessive_json_nesting(value: str) -> bool:
-    """Bound parser work consistently across Python JSON decoder versions."""
+    """Bound JSON structural nesting consistently across decoder versions."""
     depth = 0
     in_string = False
     escaped = False

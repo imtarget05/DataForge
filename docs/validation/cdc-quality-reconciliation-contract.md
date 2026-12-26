@@ -61,6 +61,31 @@ interpreter stopped at the missing Mage decorators. The available Python 3.15
 environment is extra local evidence, not a substitute for the declared
 project runtime or CI environment.
 
+## CDC JSON nesting boundary, 26 Dec 2026
+
+Hosted GitHub Actions run `51936584385` at `679b9f6` completed with **416/416**
+Python unit tests passing, including the new nesting test. The Gold publication
+and bounded/full/delete/delete-retry Mage CLI checks passed against isolated
+PostgreSQL; ML lifecycle and public browser jobs also passed. The overall run
+failed at the strict dependency audit: 266 known vulnerabilities in 12 packages
+from the pinned Mage dependency chain. This remains an open supply-chain gate.
+
+`_deserialize_json` now rejects JSON nesting beyond 256 levels before calling
+the standard decoder. The scanner ignores brackets inside quoted strings and
+honors escapes. This keeps deeply nested payloads on the existing malformed
+JSON quarantine path across Python versions whose JSON decoders have different
+recursion limits; the raw bytes remain represented by the existing base64
+marker and are not printed by the test.
+
+The complete `tests.test_quality_and_aggregation` module passed **42/42** on
+the host Python 3.15.3 interpreter with only the Mage decorator and Kafka
+import boundaries stubbed in memory. Tests use synthetic records and mocked
+database/consumer calls; no broker, database or Mage runtime was started. The
+nesting boundary itself also passed four direct synthetic assertions under the
+available Python 3.12 ML environment. The curated Python 3.12 contract suite
+passed **232/232** after the change. These checks do not prove real Kafka or
+Mage behavior.
+
 ## Warehouse snapshot alignment, 26 Dec 2026
 
 The gate previously opened one warehouse read-only `REPEATABLE READ` session

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import json
+import csv
 import subprocess
 import tempfile
 from contextlib import closing
@@ -101,7 +102,23 @@ def main() -> int:
             environment = dict(os.environ, HOME=home, DATAFORGE_DATABASE_URL=url,
                                MAGE_DISABLE_TRACKING='1')
             environment['PYTHONPATH'] = str(ROOT)
-            for attempt in (1, 2):
+            for attempt in (1, 2, 3):
+                if attempt == 3:
+                    # A changed discount creates a second immutable batch. The
+                    # current views and reconciliation SQL must ignore v1 rows.
+                    replacement = Path(home) / 'changed_order_lines.csv'
+                    with (ROOT / 'fixtures/portfolio_order_lines.csv').open(newline='') as source:
+                        reader = csv.DictReader(source)
+                        fieldnames = reader.fieldnames
+                        records = list(reader)
+                    if fieldnames is None or records[0]['discount_cents'] != '100':
+                        raise AssertionError('portfolio_fixture_contract_changed')
+                    records[0]['discount_cents'] = '50'
+                    with replacement.open('w', newline='') as target:
+                        writer = csv.DictWriter(target, fieldnames=fieldnames)
+                        writer.writeheader()
+                        writer.writerows(records)
+                    environment['DATAFORGE_PORTFOLIO_ORDER_LINES_PATH'] = str(replacement)
                 completed = subprocess.run(
                     ['mage', 'run', '.', 'portfolio_marts', '--test'], cwd=ROOT,
                     env=environment, capture_output=True, text=True, timeout=180,
@@ -109,13 +126,14 @@ def main() -> int:
                 if completed.returncode:
                     raise RuntimeError(f'portfolio_mage_run_{attempt}_failed: '
                                        + (completed.stdout + completed.stderr)[-2000:])
-                expected = (1, (6, 3350), 6, 5, 4)
+                expected = ((1, (6, 3350), 6, 5, 4) if attempt < 3
+                            else (2, (6, 3400), 6, 5, 4))
                 actual = _snapshot(url)
                 if actual != expected:
                     raise AssertionError(f'portfolio_mart_snapshot_mismatch: {actual!r}')
                 _verify_authenticated_api(url)
                 _verify_reconciliation_sql(url)
-        print('PASS portfolio Mage CLI publication, replay, authenticated API and reconciliation SQL')
+        print('PASS portfolio Mage CLI replay, version change, authenticated API and reconciliation SQL')
         return 0
     finally:
         with closing(psycopg2.connect(url)) as connection, connection, connection.cursor() as cursor:

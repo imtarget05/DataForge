@@ -22,4 +22,12 @@ The second run includes the training-level underperforming fixture. The
 current local interpreter used for the original check still lacks `mlflow`;
 this local limitation is separate from the recorded hosted evidence.
 
+## Local workflow recheck, 26 Dec 2026
+
+Using the tools already present on the host, `actionlint
+.github/workflows/ci.yml` and `yamllint .github/workflows/ci.yml` both exited 0.
+`/private/tmp/dataforge-mlflow3-review/bin/python -m unittest
+tests.test_ci_workflow_contract -q` passed 4/4. No workflow was changed and no
+hosted job was triggered by this recheck.
+
 Hosted [run 51912257486](https://github.com/imtarget05/DataForge/actions/runs/51912257486) for commit `d990e82` completed with `ml-lifecycle` **success**, including the candidate quality-gate E2E. The full workflow remains **failure** at the enforced dependency audit in `python`: Mage requirements 266 findings across 12 packages, dbt zero, and isolated ML requirements one finding. This confirms the new workflow step on GitHub; it does not close the dependency gate or prove production retraining.

@@ -27,3 +27,14 @@ The topic contains synthetic history beyond the current source table. This verif
 With the same local connector variables, this command exited 0 on 2026-12-22. A unique synthetic EUR event was inserted for 125 cents, updated to 250 and deleted. The harness checked the corresponding canonical row after each source commit, positive Debezium LSNs for c/u/d and the Kafka tombstone after deletion. The fixture row was removed. Four raw positions remain in local Kafka history by design.
 
 The original 19 source rows matched. Full replay into the same isolated warehouse from a second checkpoint retained identical canonical state and counts of 1,447 raw coordinates, 926 versions, 81 quarantines and 438 deleted records. This extends the earlier retained-topic check to new WAL delivery on the local single partition. No shared warehouse was rebuilt.
+
+## In-process contract recheck, 26 Dec 2026
+
+Using only packages already present in two DataForge Python 3.12 environments,
+`PYTHONPATH=/private/tmp/df-g03-venv/lib/python3.12/site-packages
+/private/tmp/dataforge-mlflow3-review/bin/python -m unittest
+tests.test_booking_image tests.test_pipeline_run_migration -q` passed **4/4**.
+These tests cover known booking-image normalization/rejection and the pipeline
+run ledger migration using mocked database connections. They did not connect
+to PostgreSQL or Kafka, read any source records, run Spark/Debezium, or mutate
+Docker resources; DATA-20's live CDC acceptance remains historical evidence.

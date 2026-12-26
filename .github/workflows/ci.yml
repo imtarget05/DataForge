@@ -166,3 +166,7 @@ jobs:
         env:
           MLFLOW_DISABLE_AGENT_HINT: '1'
         run: python -m scripts.e2e_forecast_retraining
+      - name: Daily demand candidate in isolated MLflow
+        env:
+          MLFLOW_DISABLE_AGENT_HINT: '1'
+        run: python -m scripts.e2e_demand_candidate

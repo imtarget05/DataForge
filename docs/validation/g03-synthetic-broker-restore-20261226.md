@@ -11,3 +11,7 @@ The command exited 0 with `result=PASS`, run ID `5a6144f25eed`. Preflight report
 The script reported identity-checked cleanup of its copy and restored-broker containers, both temporary volumes and the temporary network. A separate post-run Docker inventory found no `dataforge-g03-` containers, volumes or networks. `dataforge-kafka-1` remained running.
 
 This is a local synthetic broker snapshot rehearsal. It does **not** restore the active DataForge broker, Connect internal topics, real CDC offsets, PostgreSQL or production data. It does not measure production RTO/RPO. G03/G11 remain PARTIAL; the result only closes the isolated Kafka restore subcheck.
+
+## Post-rehearsal source checks
+
+A read-only GET of `http://127.0.0.1:8083/connectors/dataforge-booking-cdc/status` after cleanup returned connector `RUNNING` and one task `RUNNING`. In the existing isolated ML Python environment, `/private/tmp/dataforge-mlflow3-review/bin/python -m unittest tests.test_cdc_quality_gate -q` passed 13 tests. These tests mock database access and check the source/sink quality gate logic, including read-only repeatable-read sessions; they do not query the running source or validate live CDC after the rehearsal. No CDC replay or source mutation was performed for this follow-up.

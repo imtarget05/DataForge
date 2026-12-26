@@ -43,3 +43,12 @@ PYTHONPATH=/private/tmp/dataforge-test-bootstrap:/opt/homebrew/lib/python3.15/si
 MLFLOW_DISABLE_AGENT_HINT=1 \
 python3 -m unittest tests.test_quality_and_aggregation -v
 ```
+
+Hosted [DataForge run 51942710012](https://github.com/imtarget05/DataForge/actions/runs/51942710012)
+at `c7d6e74` passed **427/427** discovered Python unit tests, the isolated
+PostgreSQL Gold/Mage bounded/full/delete/retry fixture, ML lifecycle and public
+browser jobs. The Python job and workflow are still red because the strict
+dependency audit reports 266 known vulnerabilities in 12 packages from the
+pinned Mage dependency chain. This verifies the new batch guard under the
+hosted dependency set but does not close G06 or prove a custom CSV through a
+live Mage run and Gold reconciliation.

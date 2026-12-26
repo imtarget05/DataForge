@@ -112,3 +112,7 @@ jobs:
         env:
           MLFLOW_DISABLE_AGENT_HINT: '1'
         run: python -m scripts.e2e_forecast_rollback
+      - name: Candidate-only promotion quality gate
+        env:
+          MLFLOW_DISABLE_AGENT_HINT: '1'
+        run: python -m scripts.e2e_forecast_retraining

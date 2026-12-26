@@ -8,6 +8,26 @@ import yaml
 
 
 class CiWorkflowContractTests(unittest.TestCase):
+    def test_ml_lifecycle_job_runs_candidate_quality_and_rollback_e2es(self):
+        path = Path(__file__).resolve().parents[1] / '.github/workflows/ci.yml'
+        workflow = yaml.safe_load(path.read_text())
+        job = workflow['jobs']['ml-lifecycle']
+        self.assertEqual(job['runs-on'], 'ubuntu-latest')
+        self.assertEqual(job['timeout-minutes'], 15)
+        steps = job['steps']
+        install = next(step for step in steps if 'pip install -r requirements-ml.txt' in step.get('run', ''))
+        self.assertEqual(install['run'], 'python -m pip install -r requirements-ml.txt')
+        self.assertTrue(any(step.get('run') == 'python -m pip check' for step in steps))
+        for name, command in (
+                ('Synthetic candidate promotion and rollback',
+                 'python -m scripts.e2e_forecast_rollback'),
+                ('Candidate-only promotion quality gate',
+                 'python -m scripts.e2e_forecast_retraining')):
+            with self.subTest(name=name):
+                step = next(item for item in steps if item.get('name') == name)
+                self.assertEqual(step['run'], command)
+                self.assertEqual(step['env']['MLFLOW_DISABLE_AGENT_HINT'], '1')
+
     def test_external_actions_are_pinned_to_verified_full_commit_shas(self):
         path = Path(__file__).resolve().parents[1] / '.github/workflows/ci.yml'
         workflow_text = path.read_text()

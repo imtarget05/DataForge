@@ -161,3 +161,12 @@ was **410/410** and `ml-lifecycle` passed. The full workflow does not pass:
 the dependency audit still reports Mage-chain advisories, and the run-level
 conclusion was cancelled. This proves the synthetic Gold contract on a hosted
 runner, not production scheduler firing, capacity, or RTO/RPO.
+
+A later push at `646af92` started
+[run 51927959106](https://github.com/imtarget05/DataForge/actions/runs/51927959106)
+with the extracted fixture URL guard. GitHub marked the run `cancelled` by
+`@imtarget05` during dependency installation, before the Gold step. Its
+ML lifecycle log had already emitted the promotion and rollback `PASS`
+payload, but the job was interrupted before finishing. This run supplies no
+new completed Gold evidence. Avoid interpreting the cancellation as an
+application test failure.

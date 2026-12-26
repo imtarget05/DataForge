@@ -32,8 +32,9 @@ function element() {
   return {value:'', textContent:'', className:'', children:[], appendChild(x){this.children.push(x)},
     replaceChildren(){this.children=[]}, setAttribute(){}, addEventListener(){}, colSpan:1};
 }
-for (const id of ['token','start','end','currency','status','chart','revenue','paid','cancelled',
-                  'rejects','quality-total','range','rows','quality','filters']) elements.set(id, element());
+for (const id of ['token','start','end','currency','status','chart','forecast-chart','revenue','paid','cancelled',
+                  'rejects','quality-total','forecast-wape','forecast-source','forecast-note',
+                  'range','rows','quality','filters']) elements.set(id, element());
 elements.get('token').value = 'synthetic-token';
 elements.get('currency').value = 'USD';
 const row = (event_date, revenue_cents, paid_bookings) => ({
@@ -43,6 +44,13 @@ const freshness = {currency_code:'USD', stale:false,
   latest_updated_at:'2026-01-02T00:00:00+00:00', cdc:{state:'available',backlog_records:0}};
 async function fetch(url) {
   requests.push(String(url));
+  if (String(url).startsWith('/v1/analytics/forecast')) {
+    return {ok:true,json:async()=>({candidate_wape:0.125,baseline_wape:0.2,source:'csv_fixture',
+      holdout_points_source:'deterministic_synthetic_fixture',holdout_predictions:[
+        {event_date:'2026-01-01',actual_revenue_cents:10,forecast_revenue_cents:9},
+        {event_date:'2026-01-02',actual_revenue_cents:20,forecast_revenue_cents:21}
+      ]})};
+  }
   if (String(url).startsWith('/v1/analytics/quality')) {
     return {ok:true, json:async()=>({total_rejects:0,batch_rejects:0,cdc_quarantined:0,reasons:[]})};
   }
@@ -70,6 +78,8 @@ loadData().then(() => {
   }
   if (elements.get('revenue').textContent !== '30') throw Error('revenue total omitted a page');
   if (elements.get('paid').textContent !== '3') throw Error('booking total omitted a page');
+  if (elements.get('forecast-wape').textContent !== '12.5%') throw Error('forecast WAPE was not rendered');
+  if (elements.get('forecast-chart').children.length !== 1) throw Error('holdout forecast chart was not rendered');
   datasetChanged = true;
   requests.length = 0;
   return loadData();

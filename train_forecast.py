@@ -43,6 +43,31 @@ def feature_rows(frame: pd.DataFrame) -> pd.DataFrame:
     return result.dropna().reset_index(drop=True)
 
 
+def _holdout_points_for_dashboard(frame: pd.DataFrame, predictions) -> list[dict]:
+    """Return bounded, rounded daily pairs for the deterministic fixture only."""
+    values = np.asarray(predictions, dtype=float)
+    if len(frame) != len(values) or not np.isfinite(values).all():
+        raise ValueError('invalid_forecast_holdout_predictions')
+    points = []
+    for event_date, actual, forecast in zip(
+            frame.event_date, frame.revenue_cents, values, strict=True):
+        if (isinstance(actual, (bool, np.bool_)) or not isinstance(actual, Integral) or
+                actual < 0 or actual > 2**63 - 1):
+            raise ValueError('invalid_forecast_holdout_actual')
+        points.append({
+            'event_date': pd.Timestamp(event_date).date().isoformat(),
+            'actual_revenue_cents': int(actual),
+            'forecast_revenue_cents': int(round(float(forecast))),
+        })
+    return points
+
+
+def _is_builtin_synthetic_fixture(*, input_frame, input_path, input_daily_rows,
+                                  database_url) -> bool:
+    return (input_frame is None and input_path is None and input_daily_rows is None and
+            database_url is None)
+
+
 def _daily_frame_from_snapshots(snapshots: list[dict]) -> pd.DataFrame:
     """Reject booking-grain snapshots until their daily label contract is approved."""
     del snapshots
@@ -153,6 +178,9 @@ def main(
     artifacts_dir = artifacts_dir or Path(os.environ.get("DATAFORGE_ARTIFACTS_DIR", str(ARTIFACTS)))
 
     feature_version = FEATURE_VERSION
+    built_in_synthetic_fixture = _is_builtin_synthetic_fixture(
+        input_frame=input_frame, input_path=input_path,
+        input_daily_rows=input_daily_rows, database_url=database_url)
     if input_daily_rows is not None:
         frame = _frame_from_daily_rows(input_daily_rows)
         digest = hashlib.sha256(frame.to_csv(index=False, date_format="%Y-%m-%d").encode()).hexdigest()
@@ -201,6 +229,8 @@ def main(
     }
     if metrics["candidate_wape"] >= metrics["baseline_wape"]:
         raise RuntimeError(f"Candidate did not beat seasonal naive; refusing registration: {metrics}")
+    holdout_points = (_holdout_points_for_dashboard(test, predictions)
+                      if built_in_synthetic_fixture else [])
 
     tracking_uri = os.environ.get("MLFLOW_TRACKING_URI", f"sqlite:///{artifacts_dir / 'mlflow.db'}")
     mlflow.set_tracking_uri(tracking_uri)
@@ -236,6 +266,9 @@ def main(
             "train_end": train.event_date.max().date().isoformat(),
             "test_start": test.event_date.min().date().isoformat(),
             "metrics": metrics,
+            "holdout_points_source": (
+                "deterministic_synthetic_fixture" if built_in_synthetic_fixture else None),
+            "holdout_predictions": holdout_points,
         }
         report_path.write_text(json.dumps(report, indent=2) + "\n")
         mlflow.log_artifact(str(report_path), artifact_path="reports")

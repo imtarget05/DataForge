@@ -24,6 +24,7 @@ class DashboardShellTests(unittest.TestCase):
         self.assertEqual(responses[0][0], '200 OK')
         self.assertTrue(responses[0][1]['Content-Type'].startswith('text/html'))
         for text in ('Revenue & data quality', 'Daily revenue trend',
+                     'Revenue holdout WAPE', 'Actual vs forecast · holdout',
                      'Rejected / quarantined', 'Quality rejects',
                      'Kafka backlog', 'Access token',
                      "query.set('limit','100')", 'pageQuery.set(\'cursor\',cursor)',

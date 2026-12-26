@@ -1490,6 +1490,74 @@ def _validate_forecast_manifest(manifest: dict) -> None:
         raise RuntimeError('forecast_feature_contract_mismatch')
 
 
+def _forecast_dashboard_summary(manifest: dict) -> dict:
+    """Expose only validated holdout metrics and explicitly synthetic chart rows."""
+    _validate_forecast_manifest(manifest)
+    if (manifest.get('model_name') != 'DataForgeDailyRevenue' or
+            manifest.get('promotion_status') != 'promoted'):
+        raise RuntimeError('forecast_dashboard_model_not_promoted')
+    version = manifest.get('model_version')
+    if (isinstance(version, bool) or
+            not re.fullmatch(r'[1-9][0-9]{0,18}', str(version))):
+        raise RuntimeError('forecast_dashboard_model_version_invalid')
+    metrics = manifest.get('metrics')
+    if not isinstance(metrics, dict):
+        raise RuntimeError('forecast_dashboard_metrics_invalid')
+    candidate_wape = metrics.get('candidate_wape')
+    baseline_wape = metrics.get('baseline_wape')
+    for value in (candidate_wape, baseline_wape):
+        if (isinstance(value, bool) or not isinstance(value, (int, float)) or
+                not math.isfinite(value) or value < 0):
+            raise RuntimeError('forecast_dashboard_metrics_invalid')
+    if candidate_wape >= baseline_wape:
+        raise RuntimeError('forecast_dashboard_metric_gate_invalid')
+
+    source = manifest.get('source')
+    if source not in {'csv_fixture', 'canonical_database', 'canonical_daily_rows'}:
+        raise RuntimeError('forecast_dashboard_source_invalid')
+    points_source = manifest.get('holdout_points_source')
+    points = manifest.get('holdout_predictions', [])
+    if not isinstance(points, list) or len(points) > 366:
+        raise RuntimeError('forecast_dashboard_points_invalid')
+    if points and (source != 'csv_fixture' or
+                   points_source != 'deterministic_synthetic_fixture'):
+        raise RuntimeError('forecast_dashboard_points_source_invalid')
+    if points_source not in (None, 'deterministic_synthetic_fixture'):
+        raise RuntimeError('forecast_dashboard_points_source_invalid')
+    if points_source == 'deterministic_synthetic_fixture' and not points:
+        raise RuntimeError('forecast_dashboard_points_invalid')
+
+    normalized_points = []
+    previous_date = None
+    for point in points:
+        if not isinstance(point, dict) or set(point) != {
+                'event_date', 'actual_revenue_cents', 'forecast_revenue_cents'}:
+            raise RuntimeError('forecast_dashboard_points_invalid')
+        point_date = point['event_date']
+        try:
+            parsed_date = date.fromisoformat(point_date)
+        except (TypeError, ValueError):
+            raise RuntimeError('forecast_dashboard_points_invalid') from None
+        if (parsed_date.isoformat() != point_date or
+                (previous_date is not None and parsed_date <= previous_date)):
+            raise RuntimeError('forecast_dashboard_points_invalid')
+        actual = point['actual_revenue_cents']
+        predicted = point['forecast_revenue_cents']
+        if (type(actual) is not int or not 0 <= actual <= 2**63 - 1 or
+                type(predicted) is not int or not -(2**63) <= predicted <= 2**63 - 1):
+            raise RuntimeError('forecast_dashboard_points_invalid')
+        normalized_points.append({
+            'event_date': point_date, 'actual_revenue_cents': actual,
+            'forecast_revenue_cents': predicted,
+        })
+        previous_date = parsed_date
+    return {
+        'model_name': 'DataForgeDailyRevenue', 'model_version': int(version),
+        'target_metric': 'revenue_cents', 'source': source,
+        'candidate_wape': candidate_wape, 'baseline_wape': baseline_wape,
+        'holdout_points_source': points_source,
+        'holdout_predictions': normalized_points,
+    }
 def _registered_forecast_version(manifest: dict):
     """Resolve a registry version only after its model/run identity matches the manifest."""
     _validate_forecast_manifest(manifest)
@@ -1716,12 +1784,13 @@ def application(environ: dict, start_response):
         start_response("200 OK", [("Content-Type", "text/html; charset=utf-8"), ("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'")])
         page = '''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DataForge | Revenue & quality</title>
 <style>
-:root{color-scheme:light;--ink:#14241f;--muted:#63746c;--line:#dce6df;--paper:#f5f8f5;--green:#176b4b;--lime:#d9f078;--red:#9f3b34}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 ui-sans-serif,system-ui,-apple-system,sans-serif}.shell{max-width:1180px;margin:auto;padding:36px 24px 64px}.top{display:flex;justify-content:space-between;gap:24px;align-items:end;margin-bottom:28px}.eyebrow{color:var(--green);font-weight:750;font-size:12px;letter-spacing:.13em;text-transform:uppercase}h1{font-size:clamp(30px,4vw,48px);line-height:1.05;letter-spacing:-.045em;margin:8px 0}p{color:var(--muted);margin:0}.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:end;background:white;padding:15px;border:1px solid var(--line);border-radius:14px}.filters label{display:grid;gap:4px;color:var(--muted);font-size:12px}.filters input{border:1px solid var(--line);border-radius:8px;padding:9px 10px;color:var(--ink);background:white}.token{min-width:210px}.button{border:0;border-radius:8px;padding:10px 16px;background:var(--green);color:white;font-weight:700;cursor:pointer}.button:hover{background:#0e5038}.status{min-height:24px;margin:12px 2px 18px}.status.stale{color:var(--red);font-weight:700}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.card,.panel{background:white;border:1px solid var(--line);border-radius:14px;padding:19px}.label{color:var(--muted);font-size:13px}.value{font-size:27px;font-weight:760;letter-spacing:-.035em;margin-top:5px}.panel{margin-top:16px}.panel-head{display:flex;justify-content:space-between;align-items:baseline;gap:15px;margin-bottom:14px}h2{font-size:18px;margin:0}.chart{min-height:220px;overflow-x:auto}.chart svg{width:100%;min-width:560px;height:220px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:right;padding:10px 9px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}.empty{padding:20px;color:var(--muted);text-align:center}.foot{margin-top:20px;color:var(--muted);font-size:12px}@media(max-width:760px){.top{display:block}.filters{margin-top:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.shell{padding:24px 14px 48px}}@media(max-width:420px){.grid{grid-template-columns:1fr 1fr}.value{font-size:22px}}
+:root{color-scheme:light;--ink:#14241f;--muted:#63746c;--line:#dce6df;--paper:#f5f8f5;--green:#176b4b;--slate:#59758b;--lime:#d9f078;--red:#9f3b34}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 ui-sans-serif,system-ui,-apple-system,sans-serif}.shell{max-width:1180px;margin:auto;padding:36px 24px 64px}.top{display:flex;justify-content:space-between;gap:24px;align-items:end;margin-bottom:28px}.eyebrow{color:var(--green);font-weight:750;font-size:12px;letter-spacing:.13em;text-transform:uppercase}h1{font-size:clamp(30px,4vw,48px);line-height:1.05;letter-spacing:-.045em;margin:8px 0}p{color:var(--muted);margin:0}.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:end;background:white;padding:15px;border:1px solid var(--line);border-radius:14px}.filters label{display:grid;gap:4px;color:var(--muted);font-size:12px}.filters input{border:1px solid var(--line);border-radius:8px;padding:9px 10px;color:var(--ink);background:white}.token{min-width:210px}.button{border:0;border-radius:8px;padding:10px 16px;background:var(--green);color:white;font-weight:700;cursor:pointer}.button:hover{background:#0e5038}.status{min-height:24px;margin:12px 2px 18px}.status.stale{color:var(--red);font-weight:700}.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}.card,.panel{background:white;border:1px solid var(--line);border-radius:14px;padding:19px}.label{color:var(--muted);font-size:13px}.value{font-size:27px;font-weight:760;letter-spacing:-.035em;margin-top:5px}.panel{margin-top:16px}.panel-head{display:flex;justify-content:space-between;align-items:baseline;gap:15px;margin-bottom:14px}h2{font-size:18px;margin:0}.chart{min-height:220px;overflow-x:auto}.chart svg{width:100%;min-width:560px;height:220px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:right;padding:10px 9px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}.empty{padding:20px;color:var(--muted);text-align:center}.foot{margin-top:20px;color:var(--muted);font-size:12px}@media(max-width:760px){.top{display:block}.filters{margin-top:18px}.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.shell{padding:24px 14px 48px}}@media(max-width:420px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.value{font-size:22px}}
 </style><body><main class="shell"><header class="top"><div><div class="eyebrow">DataForge · Gold analytics</div><h1>Revenue & data quality</h1><p>Daily booking outcomes reconciled with the Gold mart.</p></div></header>
 <form id="filters" class="filters"><label>From<input id="start" type="date"></label><label>To<input id="end" type="date"></label><label>Currency<select id="currency"><option>USD</option><option>EUR</option></select></label><label class="token">Access token<input id="token" type="password" autocomplete="off" required></label><button class="button" type="submit">Refresh dashboard</button></form>
 <p id="status" class="status" role="status" aria-live="polite">Enter an analytics token and refresh to load Gold data.</p>
-<section class="grid" aria-label="Revenue summary"><article class="card"><div class="label">Revenue</div><div id="revenue" class="value">—</div></article><article class="card"><div class="label">Paid bookings</div><div id="paid" class="value">—</div></article><article class="card"><div class="label">Cancelled bookings</div><div id="cancelled" class="value">—</div></article><article class="card"><div class="label">Rejected / quarantined</div><div id="rejects" class="value">—</div></article></section>
+<section class="grid" aria-label="Revenue summary"><article class="card"><div class="label">Revenue</div><div id="revenue" class="value">—</div></article><article class="card"><div class="label">Paid bookings</div><div id="paid" class="value">—</div></article><article class="card"><div class="label">Cancelled bookings</div><div id="cancelled" class="value">—</div></article><article class="card"><div class="label">Rejected / quarantined</div><div id="rejects" class="value">—</div></article><article class="card"><div class="label">Revenue holdout WAPE</div><div id="forecast-wape" class="value">—</div><div id="forecast-source" class="label">No promoted model</div></article></section>
 <section class="panel"><div class="panel-head"><h2>Daily revenue trend</h2><span id="range" class="label"></span></div><div id="chart" class="chart"><div class="empty">Load data to show the daily trend.</div></div></section>
+<section class="panel"><div class="panel-head"><h2>Actual vs forecast · holdout</h2><span id="forecast-note" class="label">No promoted model</span></div><div id="forecast-chart" class="chart"><div class="empty">Load promoted model holdout data.</div></div></section>
 <section class="panel"><div class="panel-head"><h2>Daily mart detail</h2><span class="label">Revenue is grouped and filtered by currency.</span></div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Currency</th><th>Revenue (minor units)</th><th>Paid</th><th>Cancelled</th><th>Source events</th></tr></thead><tbody id="rows"><tr><td colspan="6" class="empty">No data loaded.</td></tr></tbody></table></div></section>
 <section class="panel"><div class="panel-head"><h2>Quality rejects</h2><span id="quality-total" class="label">Batch + CDC</span></div><div class="table-wrap"><table><thead><tr><th>Source</th><th>Reason</th><th>Records</th></tr></thead><tbody id="quality"><tr><td colspan="3" class="empty">Load data to show reject counts.</td></tr></tbody></table></div></section><footer class="foot">Dashboard values come from PostgreSQL Gold facts and persisted quality reject tables. Data freshness is reported by the API.</footer></main>
 <script>
@@ -1729,6 +1798,8 @@ const $=id=>document.getElementById(id),fmt=n=>new Intl.NumberFormat().format(Nu
 function cell(row,value,tag='td'){const el=document.createElement(tag);el.textContent=String(value);row.appendChild(el);return el}
 function renderTable(target,items,cols,empty){target.replaceChildren();if(!items.length){const row=document.createElement('tr');const td=cell(row,empty);td.colSpan=cols;td.className='empty';target.appendChild(row);return}for(const item of items){const row=document.createElement('tr');for(const key of Object.keys(item))cell(row,item[key]);target.appendChild(row)}}
 function renderChart(rows){const box=$('chart');box.replaceChildren();if(!rows.length){box.innerHTML='<div class="empty">No rows in this date range.</div>';return}const width=Math.max(560,rows.length*72),height=220,pad=22,max=Math.max(1,...rows.map(x=>Number(x.revenue_cents))),step=(width-pad*2)/rows.length;const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox',`0 0 ${width} ${height}`);svg.setAttribute('role','img');svg.setAttribute('aria-label','Daily revenue bar chart');rows.forEach((x,i)=>{const val=Number(x.revenue_cents),barH=Math.max(2,(height-48)*val/max),rect=document.createElementNS(ns,'rect');rect.setAttribute('x',String(pad+i*step+step*.18));rect.setAttribute('y',String(height-30-barH));rect.setAttribute('width',String(step*.64));rect.setAttribute('height',String(barH));rect.setAttribute('rx','4');rect.setAttribute('fill','#176b4b');const title=document.createElementNS(ns,'title');title.textContent=`${x.event_date}: ${fmt(val)} minor units`;rect.appendChild(title);svg.appendChild(rect);const label=document.createElementNS(ns,'text');label.setAttribute('x',String(pad+i*step+step/2));label.setAttribute('y',String(height-10));label.setAttribute('text-anchor','middle');label.setAttribute('fill','#63746c');label.setAttribute('font-size','11');label.textContent=x.event_date.slice(5);svg.appendChild(label)});box.appendChild(svg)}
+function renderForecastChart(points){const box=$('forecast-chart');box.replaceChildren();if(!points.length){box.innerHTML='<div class="empty">Holdout chart is available only for the deterministic synthetic fixture.</div>';return}const width=Math.max(560,points.length*72),height=220,pad=22,max=Math.max(1,...points.flatMap(x=>[Number(x.actual_revenue_cents),Math.max(0,Number(x.forecast_revenue_cents))])),step=(width-pad*2)/points.length,ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox',`0 0 ${width} ${height}`);svg.setAttribute('role','img');svg.setAttribute('aria-label','Actual and forecast revenue on synthetic chronological holdout');points.forEach((point,i)=>{const group=step*.64,gap=Math.max(2,step*.06),bar=(group-gap)/2,base=height-30;for(const [index,key,color,label] of [[0,'actual_revenue_cents','#176b4b','Actual'],[1,'forecast_revenue_cents','#59758b','Forecast']]){const value=Number(point[key]),barHeight=Math.max(1,(height-48)*Math.max(0,value)/max),rect=document.createElementNS(ns,'rect');rect.setAttribute('x',String(pad+i*step+step*.18+index*(bar+gap)));rect.setAttribute('y',String(base-barHeight));rect.setAttribute('width',String(bar));rect.setAttribute('height',String(barHeight));rect.setAttribute('rx','3');rect.setAttribute('fill',color);const title=document.createElementNS(ns,'title');title.textContent=`${point.event_date} ${label}: ${fmt(value)} minor units`;rect.appendChild(title);svg.appendChild(rect)}const dateLabel=document.createElementNS(ns,'text');dateLabel.setAttribute('x',String(pad+i*step+step/2));dateLabel.setAttribute('y',String(height-10));dateLabel.setAttribute('text-anchor','middle');dateLabel.setAttribute('fill','#63746c');dateLabel.setAttribute('font-size','11');dateLabel.textContent=point.event_date.slice(5);svg.appendChild(dateLabel)});box.appendChild(svg)}
+const percent=value=>`${(Number(value)*100).toFixed(1)}%`;
 async function loadData(event){
 event?.preventDefault();
 const token=$('token').value.trim(),headers={Authorization:'Bearer '+token};
@@ -1758,16 +1829,20 @@ try{
   }while(cursor);
   return {...revenue,rows,freshness:initialFreshness};
  };
- const [revenue,qualityResponse]=await Promise.all([
-  loadRevenue(),fetch('/v1/analytics/quality',{headers})
+ const loadForecast=async()=>{try{const response=await fetch('/v1/analytics/forecast',{headers});return response.ok?await response.json():null}catch{return null}};
+ const [revenue,qualityResponse,forecast]=await Promise.all([
+  loadRevenue(),fetch('/v1/analytics/quality',{headers}),loadForecast()
  ]);
  if(!qualityResponse.ok)throw new Error(`Quality request failed (${qualityResponse.status})`);
  const quality=await qualityResponse.json(),rows=revenue.rows;
  const total=rows.reduce((a,x)=>a+Number(x.revenue_cents),0),paid=rows.reduce((a,x)=>a+Number(x.paid_bookings),0),cancelled=rows.reduce((a,x)=>a+Number(x.cancelled_bookings),0);
  $('revenue').textContent=fmt(total);$('paid').textContent=fmt(paid);$('cancelled').textContent=fmt(cancelled);$('rejects').textContent=fmt(quality.total_rejects);
  $('quality-total').textContent=`${fmt(quality.batch_rejects)} batch · ${fmt(quality.cdc_quarantined)} CDC`;
+ $('forecast-wape').textContent=forecast?percent(forecast.candidate_wape):'—';
+ $('forecast-source').textContent=forecast?`Baseline ${percent(forecast.baseline_wape)} · ${forecast.source}`:'No promoted model';
+ $('forecast-note').textContent=forecast?.holdout_points_source==='deterministic_synthetic_fixture'?'Synthetic holdout · not production':forecast?'Holdout series unavailable for this source':'No promoted model';
  $('range').textContent=[$('start').value||'All dates',$('end').value||'latest',revenue.freshness.currency_code].join(' → ');
- renderChart(rows);renderTable($('rows'),rows.map(x=>({'Date':x.event_date,'Currency':x.currency_code,'Revenue':fmt(x.revenue_cents),'Paid':fmt(x.paid_bookings),'Cancelled':fmt(x.cancelled_bookings),'Source events':fmt(x.source_events)})),6,'No rows in this date range.');
+ renderChart(rows);renderForecastChart(forecast?.holdout_predictions||[]);renderTable($('rows'),rows.map(x=>({'Date':x.event_date,'Currency':x.currency_code,'Revenue':fmt(x.revenue_cents),'Paid':fmt(x.paid_bookings),'Cancelled':fmt(x.cancelled_bookings),'Source events':fmt(x.source_events)})),6,'No rows in this date range.');
  renderTable($('quality'),quality.reasons.map(x=>({'Source':x.source,'Reason':x.reason||x.reject_reasons,'Records':fmt(x.count)})),3,'No persisted quality rejects.');
  const f=revenue.freshness,c=f.cdc||{};
  $('status').className='status'+(f.stale||c.state!=='available'?' stale':'');
@@ -1777,6 +1852,25 @@ try{
 $('filters').addEventListener('submit',loadData);
 </script></body></html>'''
         return [page.encode()]
+    if path == '/v1/analytics/forecast' and environ.get('REQUEST_METHOD') == 'GET':
+        if not _authorized(environ):
+            start_response('401 Unauthorized', [('Content-Type', 'application/json'),
+                                                ('WWW-Authenticate', 'Bearer')])
+            return [b'{"error":"unauthorized"}']
+        manifest_path = _forecast_manifest_path()
+        if not manifest_path.is_file():
+            start_response('503 Service Unavailable', [('Content-Type', 'application/json')])
+            return [b'{"error":"forecast_unavailable"}']
+        try:
+            summary = _forecast_dashboard_summary(json.loads(manifest_path.read_text()))
+            body = json.dumps(summary, allow_nan=False).encode()
+        except Exception:
+            start_response('503 Service Unavailable', [('Content-Type', 'application/json')])
+            return [b'{"error":"forecast_unavailable"}']
+        start_response('200 OK', [('Content-Type', 'application/json'),
+                                  ('Content-Length', str(len(body))),
+                                  ('Cache-Control', 'no-store')])
+        return [body]
     if path == "/v1/analytics/quality" and environ.get("REQUEST_METHOD") == "GET":
         if not _authorized(environ):
             start_response("401 Unauthorized", [("Content-Type", "application/json"), ("WWW-Authenticate", "Bearer")])

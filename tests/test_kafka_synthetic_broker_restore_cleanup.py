@@ -1,6 +1,8 @@
 """Mock-only checks for fail-closed ownership and cleanup of G03 resources."""
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import subprocess
 import unittest
@@ -51,6 +53,77 @@ class FakeDocker:
 
 
 class CleanupIdentityTests(unittest.TestCase):
+    def test_missing_kafka_client_fails_before_any_docker_command(self):
+        with patch.object(restore, 'kafka_components',
+                          side_effect=ModuleNotFoundError('kafka')), \
+                patch.object(restore, 'run') as docker, \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(restore.main(), 1)
+        docker.assert_not_called()
+
+    def test_pressure_abort_stops_only_identity_verified_rehearsal_container(self):
+        guard = restore.Guard(RUN_ID, ['seed-broker'], ['container-id-good'])
+        with patch.object(guard.stop_event, 'wait', return_value=False), \
+                patch.object(restore, 'pressure_free_percent', return_value=24.9), \
+                patch.object(restore, 'swap_free_mib', return_value=500), \
+                patch.object(restore, 'container_cpu', return_value=0), \
+                patch.object(restore, 'container_memory', return_value=300), \
+                patch.object(restore, 'owned_container', return_value=True), \
+                patch.object(restore, 'run') as docker:
+            guard.monitor()
+        self.assertEqual(guard.abort_reason, 'host_memory_pressure')
+        docker.assert_called_once_with(
+            ['docker', 'stop', '--time', '10', 'seed-broker'], timeout=15, check=False)
+
+    def test_source_name_is_never_stopped_without_rehearsal_run_identity(self):
+        guard = restore.Guard(RUN_ID, [restore.SOURCE_CONTAINER], ['source-container-id'])
+        with patch.object(guard.stop_event, 'wait', return_value=False), \
+                patch.object(restore, 'pressure_free_percent', return_value=24.9), \
+                patch.object(restore, 'swap_free_mib', return_value=500), \
+                patch.object(restore, 'container_cpu', return_value=0), \
+                patch.object(restore, 'container_memory', return_value=300), \
+                patch.object(restore, 'owned_container', return_value=False) as owned, \
+                patch.object(restore, 'run') as docker:
+            guard.monitor()
+        self.assertEqual(guard.abort_reason, 'host_memory_pressure')
+        owned.assert_called_once_with(restore.SOURCE_CONTAINER, 'source-container-id', RUN_ID)
+        docker.assert_not_called()
+
+    def test_swap_and_broker_memory_abort_thresholds_are_fail_closed(self):
+        cases = (
+            (25.0, 383.9, 300, 'host_swap_free_below_floor'),
+            (25.0, 384.0, 480.1, 'rehearsal_broker_memory_guard'),
+        )
+        for pressure, swap, broker_memory, expected in cases:
+            with self.subTest(expected=expected):
+                guard = restore.Guard(RUN_ID, ['seed-broker'], ['container-id-good'])
+                with patch.object(guard.stop_event, 'wait', return_value=False), \
+                        patch.object(restore, 'pressure_free_percent', return_value=pressure), \
+                        patch.object(restore, 'swap_free_mib', return_value=swap), \
+                        patch.object(restore, 'container_cpu', return_value=0), \
+                        patch.object(restore, 'container_memory', return_value=broker_memory), \
+                        patch.object(restore, 'owned_container', return_value=True), \
+                        patch.object(restore, 'run') as docker:
+                    guard.monitor()
+                self.assertEqual(guard.abort_reason, expected)
+                docker.assert_called_once_with(
+                    ['docker', 'stop', '--time', '10', 'seed-broker'], timeout=15, check=False)
+
+    def test_source_cpu_abort_requires_three_consecutive_hot_samples(self):
+        guard = restore.Guard(RUN_ID, ['seed-broker'], ['container-id-good'])
+        with patch.object(guard.stop_event, 'wait', side_effect=[False] * 6), \
+                patch.object(restore, 'pressure_free_percent', return_value=40), \
+                patch.object(restore, 'swap_free_mib', return_value=500), \
+                patch.object(restore, 'container_cpu', side_effect=[80, 80, 70, 80, 80, 80]), \
+                patch.object(restore, 'container_memory', return_value=300), \
+                patch.object(restore, 'owned_container', return_value=True), \
+                patch.object(restore, 'run') as docker:
+            guard.monitor()
+        self.assertEqual(guard.abort_reason, 'source_broker_cpu_pressure')
+        self.assertEqual(guard.source_cpu_hot, 3)
+        docker.assert_called_once_with(
+            ['docker', 'stop', '--time', '10', 'seed-broker'], timeout=15, check=False)
+
     def test_quorum_status_requires_leader_and_cluster_id(self):
         output = 'ClusterId: synthetic-cluster\nLeaderId: 1\nLeaderEpoch: 2\n'
         with patch.object(restore, 'run', return_value=subprocess.CompletedProcess([], 0, output, '')):
@@ -65,13 +138,16 @@ class CleanupIdentityTests(unittest.TestCase):
 
     def test_wait_ready_uses_supported_kafka_admin_configuration(self):
         admin = Mock()
+        kafka_admin_client = Mock(return_value=admin)
+        components = SimpleNamespace(KafkaAdminClient=kafka_admin_client)
         guard = SimpleNamespace(
             check=Mock(), active_name=['seed-broker'], active_id=['container-id-good'], run_id=RUN_ID)
-        with patch.object(restore, 'owned_container', return_value=True), \
-                patch.object(restore, 'inspect_resource', return_value={'State': {'Running': True}}), \
-                patch.object(restore, 'KafkaAdminClient', return_value=admin) as constructor:
+        with patch.object(restore, 'kafka_components',
+                          return_value=components), \
+                patch.object(restore, 'owned_container', return_value=True), \
+                patch.object(restore, 'inspect_resource', return_value={'State': {'Running': True}}):
             restore.wait_ready('127.0.0.1:29093', guard)
-        constructor.assert_called_once_with(
+        kafka_admin_client.assert_called_once_with(
             bootstrap_servers='127.0.0.1:29093',
             client_id='dataforge-g03-synthetic',
             request_timeout_ms=1500)

@@ -75,9 +75,34 @@ def main() -> int:
         after_missing_approval = champion_version(client)
 
         candidate_data = json.loads(candidate_path.read_text())
-        candidate_data['metrics']['candidate_wape'] = candidate_data['metrics']['baseline_wape']
-        candidate_path.write_text(json.dumps(candidate_data))
-        metric_gate = promote_candidate(candidate_path, 'synthetic-reviewer', before_approval)
+        baseline_wape = candidate_data['metrics']['baseline_wape']
+        negative_quality_gates = {}
+        for case, candidate_wape in (
+                ('ties_baseline', baseline_wape),
+                ('underperforms_baseline', baseline_wape + 0.01)):
+            candidate_data['metrics']['candidate_wape'] = candidate_wape
+            candidate_path.write_text(json.dumps(candidate_data))
+            direct = promote_candidate(
+                candidate_path, 'synthetic-reviewer', before_approval)
+            http_status, http_result = promote_via_wsgi(
+                candidate, candidate_path, before_approval)
+            current_champion = champion_version(client)
+            manifest_absent = not (artifacts / 'forecast_model.json').exists()
+            audit_absent = not (artifacts / 'model_promotion_audit.jsonl').exists()
+            negative_quality_gates[case] = {
+                'direct_status': direct['status'],
+                'http_status': http_status,
+                'http_result': http_result.get('status'),
+                'champion_unchanged': current_champion == before_approval,
+                'serving_manifest_absent': manifest_absent,
+                'promotion_audit_absent': audit_absent,
+            }
+            if (direct.get('status') != 'blocked_metric_gate' or
+                    http_status != '422 Unprocessable Entity' or
+                    http_result.get('status') != 'blocked_metric_gate' or
+                    current_champion != before_approval or not manifest_absent or
+                    not audit_absent):
+                raise RuntimeError(f'negative_quality_gate_failed:{case}')
         after_failed_metric_gate = champion_version(client)
         candidate_path.write_text(json.dumps(candidate, indent=2) + '\n')
         unauthenticated_http_status, _ = promote_via_wsgi(
@@ -100,7 +125,7 @@ def main() -> int:
             'candidate_improved_baseline': candidate['metrics']['candidate_wape'] < candidate['metrics']['baseline_wape'],
             'champion_before_approval': before_approval, 'missing_approval_status': pending['status'],
             'champion_after_missing_approval': after_missing_approval,
-            'failed_metric_gate_status': metric_gate['status'],
+            'negative_quality_gates': negative_quality_gates,
             'champion_after_failed_metric_gate': after_failed_metric_gate,
             'approved_status': approved['status'], 'champion_after_approval': after_approval,
             'promotion_http_status': promotion_http_status,
@@ -117,7 +142,16 @@ def main() -> int:
                   and output['promoted_feature_version'] == output['feature_version']
                   and output['promoted_cutoffs_match_candidate']
                   and pending['status'] == 'awaiting_approval' and before_approval is None
-                  and after_missing_approval is None and metric_gate['status'] == 'blocked_metric_gate'
+                  and after_missing_approval is None
+                  and set(negative_quality_gates) == {
+                      'ties_baseline', 'underperforms_baseline'}
+                  and all(
+                      gate['direct_status'] == 'blocked_metric_gate' and
+                      gate['http_status'] == '422 Unprocessable Entity' and
+                      gate['http_result'] == 'blocked_metric_gate' and
+                      gate['champion_unchanged'] and gate['serving_manifest_absent'] and
+                      gate['promotion_audit_absent']
+                      for gate in negative_quality_gates.values())
                   and after_failed_metric_gate is None and promotion_http_status == '200 OK'
                   and unauthenticated_http_status == '401 Unauthorized'
                   and invalid_admin_http_status == '401 Unauthorized'

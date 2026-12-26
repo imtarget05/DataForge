@@ -11,10 +11,7 @@ import subprocess
 import threading
 import time
 import uuid
-
-from kafka import KafkaAdminClient, KafkaConsumer, KafkaProducer, TopicPartition
-from kafka.admin import NewTopic
-from kafka.structs import OffsetAndMetadata
+from types import SimpleNamespace
 
 
 SOURCE_CONTAINER = 'dataforge-kafka-1'
@@ -28,6 +25,19 @@ ABORT_PRESSURE_FREE_PERCENT = 25
 ABORT_SWAP_FREE_MIB = 384
 FIXTURE_TOPIC = 'dataforge-g03-synthetic-booking-events'
 FIXTURE_GROUP = 'dataforge-g03-synthetic-reader'
+
+
+def kafka_components() -> SimpleNamespace:
+    """Load Kafka clients only for rehearsal paths that need a broker connection."""
+    from kafka import KafkaAdminClient, KafkaConsumer, KafkaProducer, TopicPartition
+    from kafka.admin import ConfigResource, ConfigResourceType, NewTopic
+    from kafka.structs import OffsetAndMetadata
+
+    return SimpleNamespace(
+        KafkaAdminClient=KafkaAdminClient, KafkaConsumer=KafkaConsumer,
+        KafkaProducer=KafkaProducer, TopicPartition=TopicPartition,
+        ConfigResource=ConfigResource, ConfigResourceType=ConfigResourceType,
+        NewTopic=NewTopic, OffsetAndMetadata=OffsetAndMetadata)
 
 
 def run(args: list[str], *, timeout: int = 30, check: bool = True) -> subprocess.CompletedProcess[str]:
@@ -109,13 +119,15 @@ def digest(records: list[tuple[int, bytes | None, bytes | None, list]]) -> str:
 
 
 def read_fixture(bootstrap: str) -> list[tuple[int, bytes | None, bytes | None, list]]:
-    consumer = KafkaConsumer(bootstrap_servers=bootstrap, group_id=None, enable_auto_commit=False,
-                             auto_offset_reset='earliest', consumer_timeout_ms=1000, request_timeout_ms=5000)
+    kafka = kafka_components()
+    consumer = kafka.KafkaConsumer(bootstrap_servers=bootstrap, group_id=None, enable_auto_commit=False,
+                                   auto_offset_reset='earliest', consumer_timeout_ms=1000,
+                                   request_timeout_ms=5000)
     partitions = consumer.partitions_for_topic(FIXTURE_TOPIC)
     if not partitions:
         consumer.close()
         raise RuntimeError('synthetic_fixture_topic_missing')
-    assigned = [TopicPartition(FIXTURE_TOPIC, part) for part in sorted(partitions)]
+    assigned = [kafka.TopicPartition(FIXTURE_TOPIC, part) for part in sorted(partitions)]
     consumer.assign(assigned)
     beginnings = consumer.beginning_offsets(assigned)
     ends = consumer.end_offsets(assigned)
@@ -307,6 +319,7 @@ def cleanup_resources(run_id: str, network: str, network_id: str,
 
 
 def wait_ready(bootstrap: str, guard: Guard) -> None:
+    kafka_admin_client = kafka_components().KafkaAdminClient
     deadline = time.monotonic() + 60
     last_error_class = 'none'
     while time.monotonic() < deadline:
@@ -318,8 +331,9 @@ def wait_ready(bootstrap: str, guard: Guard) -> None:
             if state and not state.get('State', {}).get('Running'):
                 raise RuntimeError(f'isolated_broker_start_failed:{startup_failure_category(name, state)}')
         try:
-            admin = KafkaAdminClient(bootstrap_servers=bootstrap, client_id='dataforge-g03-synthetic',
-                                    request_timeout_ms=1500)
+            admin = kafka_admin_client(bootstrap_servers=bootstrap,
+                                       client_id='dataforge-g03-synthetic',
+                                       request_timeout_ms=1500)
             admin.list_topics()
             admin.close()
             return
@@ -414,11 +428,14 @@ def quorum_ok(name: str) -> bool:
 
 
 def create_synthetic_state(bootstrap: str, guard: Guard) -> tuple[str, str]:
-    admin = KafkaAdminClient(bootstrap_servers=bootstrap, client_id='dataforge-g03-fixture', request_timeout_ms=5000)
-    admin.create_topics([NewTopic(FIXTURE_TOPIC, num_partitions=1, replication_factor=1,
-                                  topic_configs={'cleanup.policy': 'delete'})], timeout_ms=10000,
+    kafka = kafka_components()
+    admin = kafka.KafkaAdminClient(bootstrap_servers=bootstrap, client_id='dataforge-g03-fixture',
+                                   request_timeout_ms=5000)
+    admin.create_topics([kafka.NewTopic(FIXTURE_TOPIC, num_partitions=1, replication_factor=1,
+                                        topic_configs={'cleanup.policy': 'delete'})], timeout_ms=10000,
                         wait_for_metadata=True)
-    producer = KafkaProducer(bootstrap_servers=bootstrap, acks='all', retries=3, request_timeout_ms=5000)
+    producer = kafka.KafkaProducer(bootstrap_servers=bootstrap, acks='all', retries=3,
+                                   request_timeout_ms=5000)
     fixtures = fixture_records()
     for key, value in fixtures:
         guard.check()
@@ -431,27 +448,30 @@ def create_synthetic_state(bootstrap: str, guard: Guard) -> tuple[str, str]:
     before_hash = digest(expected)
     if len(records) != len(fixtures) or digest(records) != before_hash:
         raise RuntimeError('synthetic_seed_record_verification_failed')
-    consumer = KafkaConsumer(bootstrap_servers=bootstrap, group_id=FIXTURE_GROUP,
-                             enable_auto_commit=False, request_timeout_ms=5000)
-    consumer.assign([TopicPartition(FIXTURE_TOPIC, 0)])
-    consumer.commit(offsets={TopicPartition(FIXTURE_TOPIC, 0): OffsetAndMetadata(len(fixtures), 'synthetic-g03')})
+    consumer = kafka.KafkaConsumer(bootstrap_servers=bootstrap, group_id=FIXTURE_GROUP,
+                                   enable_auto_commit=False, request_timeout_ms=5000)
+    consumer.assign([kafka.TopicPartition(FIXTURE_TOPIC, 0)])
+    consumer.commit(offsets={kafka.TopicPartition(FIXTURE_TOPIC, 0):
+                             kafka.OffsetAndMetadata(len(fixtures), 'synthetic-g03')})
     consumer.close()
     admin.close()
     return before_hash, str(len(fixtures))
 
 
 def verify_restored(bootstrap: str, guard: Guard, expected_hash: str, expected_records: int) -> dict:
+    kafka = kafka_components()
     guard.check()
-    admin = KafkaAdminClient(bootstrap_servers=bootstrap, client_id='dataforge-g03-verify', request_timeout_ms=5000)
+    admin = kafka.KafkaAdminClient(bootstrap_servers=bootstrap, client_id='dataforge-g03-verify',
+                                   request_timeout_ms=5000)
     description = admin.describe_topics([FIXTURE_TOPIC])[0]
-    configs = admin.describe_configs([__import__('kafka.admin', fromlist=['ConfigResource']).ConfigResource(
-        __import__('kafka.admin', fromlist=['ConfigResourceType']).ConfigResourceType.TOPIC, FIXTURE_TOPIC)])
+    configs = admin.describe_configs([
+        kafka.ConfigResource(kafka.ConfigResourceType.TOPIC, FIXTURE_TOPIC)])
     topic_metadata_ok = description.get('error_code') == 0 and len(description.get('partitions', [])) == 1
     topic_config_ok = configs['topic'][FIXTURE_TOPIC]['cleanup.policy']['value'] == 'delete'
     records = read_fixture(bootstrap)
     offset_response = admin.list_group_offsets(FIXTURE_GROUP)
     group_offsets = offset_response.get(FIXTURE_GROUP, {})
-    offset = group_offsets.get(TopicPartition(FIXTURE_TOPIC, 0))
+    offset = group_offsets.get(kafka.TopicPartition(FIXTURE_TOPIC, 0))
     group_offset_ok = offset is not None and offset.offset == expected_records
     admin.close()
     return {
@@ -483,6 +503,8 @@ def main() -> int:
     network_id = ''
     created_containers: dict[str, str] = {}
     try:
+        # Fail before inspecting or creating any Docker resource if kafka-python is absent.
+        kafka_components()
         run(['docker', 'image', 'inspect', IMAGE])
         source_state = json.loads(run(['docker', 'inspect', SOURCE_CONTAINER]).stdout)[0]
         if not source_state['State']['Running']:

@@ -96,6 +96,9 @@ class ForecastDashboardContractTests(unittest.TestCase):
         private['source'] = 'canonical_database'
         with self.assertRaisesRegex(RuntimeError, 'points_source_invalid'):
             _forecast_dashboard_summary(private)
+        private['holdout_points_source'] = None
+        private['holdout_predictions'] = []
+        self.assertEqual(_forecast_dashboard_summary(private)['holdout_predictions'], [])
 
     def test_endpoint_requires_auth_and_returns_sanitized_promoted_summary(self):
         with patch('analytics_server.TOKEN', 'synthetic-token'), \

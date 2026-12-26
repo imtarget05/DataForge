@@ -34,3 +34,5 @@ from the added code.
 ## MLflow 3.18.2 compatibility, 26 Dec 2026
 
 A fresh isolated Python 3.12 ML environment passed `pip check`, 32 focused tests and the synthetic end-to-end forecast rollback drill with the updated `requirements-ml.txt`. The drill verified approved version 1, approved version 2, rejected digest and restoration of version 1. This does not verify the Mage scheduler or the full core dependency set. Hosted CI and audit results for the changed pin must be checked separately.
+
+Hosted verification for code commit `c1bf416` is [DataForge CI run 51911452277](https://github.com/imtarget05/DataForge/actions/runs/51911452277). The independent `ml-lifecycle` job passed 32 focused tests and candidate promotion/rollback on Python 3.12. The core job completed 393 unit tests but remains red at the security audit. The uploaded `pip-audit-requirements-ml.json` has one finding, Pillow 13.0.0. The core Mage requirements still have 266 findings across 12 packages; dbt has zero. The ML environment was evaluated separately. No representative production labels or production cluster rollout are implied.

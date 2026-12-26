@@ -23,6 +23,18 @@ Spark reads Kafka and orders each partition before a driver-side iterator applie
 
 The Mage-backed rerun using the environment above exited 0 on 2026-12-22. Mage reported 1/1 block test passed and pipeline completed. The harness asserted one batch completion and stream batches 0, 1, 2, with identical expected daily totals, raw counts and quarantine counts. The first Mage invocation without the local connector path failed before batch ingestion. Full local unittest discovery passed 352/352. No hosted CI result is implied.
 
+## In-process Spark contract recheck, 26 Dec 2026
+
+With the already-installed Kafka client exposed through `PYTHONPATH`,
+`PYTHONPATH=/private/tmp/df-g03-venv/lib/python3.12/site-packages
+/private/tmp/dataforge-mlflow3-review/bin/python -m unittest
+tests.test_spark_cdc_contract tests.test_spark_cdc_run_contract -v` passed
+**4/4**. Fake Spark objects verified the existing local connector JAR guard,
+bounded available-now options, partition/offset ordering, and that the batch
+completion marker is written only after all rows persist successfully. No
+PySpark, JVM, Kafka broker, PostgreSQL connection or real checkpoint was used;
+the DATA-19 runtime acceptance above remains historical evidence.
+
 ## JVM interruption and Gold recovery, 2026-12-22
 
 The extended command above exited 0 after two harness corrections. The first attempt raced Py4J shutdown, and the second allowed buffered rows to continue after JVM termination. The final harness stops iteration at the injected fault and verifies the child JVM exit signal, 10,001 durable raw positions and no batch 2 commit before resuming.

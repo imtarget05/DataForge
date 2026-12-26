@@ -173,3 +173,20 @@ ML lifecycle log had already emitted the promotion and rollback `PASS`
 payload, but the job was interrupted before finishing. This run supplies no
 new completed Gold evidence. Avoid interpreting the cancellation as an
 application test failure.
+
+## Mage dependency pin boundary, 26 Dec 2026
+
+The [PyPI metadata for mage-ai 0.9.81](https://pypi.org/pypi/mage-ai/0.9.81/json)
+declares exact pins for `aiohttp==3.10.0`, `cryptography==42.0.4`,
+`jupyter-server==2.14.1`, `paramiko==3.5.1`, `Pillow==10.3.0`,
+`PyJWT==2.6.0`, `setuptools==70.0.0`, `tornado==6.4.2` and
+`Werkzeug==3.0.3`; it also constrains `requests~=2.31.0`. These are ten
+of the twelve vulnerable package identities in the 2026-12-26 local core
+audit report. The current PyPI latest version check returned `0.9.81`.
+Thus a normal resolver cannot move those packages to fixed versions while
+retaining this Mage release. `notebook` is transitive and `pip` belongs to
+the verification environment. The report's finding counts are not proof
+that every issue is reachable in DataForge runtime paths. Do not add
+incompatible overrides or suppress the strict audit merely to make CI green;
+an upstream compatible release or a separately tested and reviewed dependency
+replacement is needed. G06 remains open.

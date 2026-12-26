@@ -786,6 +786,27 @@ class QualityAndAggregationTests(unittest.TestCase):
                     load_booking_events(input_path=Path(temporary) / 'missing.csv')
         self.assertEqual(loaded.event_id.tolist(), ['explicit'])
 
+    def test_custom_batch_persists_valid_rows_and_quality_rejects_to_mock_ledger(self):
+        content = ('event_id,booking_id,event_type,amount_cents,currency_code,event_time\n'
+                   'valid,booking-valid,booking.paid.v1,100,USD,2026-12-20T10:00:00Z\n'
+                   'invalid,booking-invalid,booking.paid.v1,not-an-amount,USD,2026-12-20T11:00:00Z\n')
+        connection = MagicMock()
+        cursor = connection.__enter__.return_value.cursor.return_value.__enter__.return_value
+        cursor.fetchall.return_value = [('valid', 'booking-valid', 'booking.paid.v1', 100,
+                                         'USD', pd.Timestamp('2026-12-20T10:00:00Z'))]
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / 'synthetic.csv'
+            source.write_text(content)
+            with patch.dict(os.environ, {'DATAFORGE_DATABASE_URL': 'postgresql://synthetic-unused'}), \
+                    patch('psycopg2.connect', return_value=connection) as connect, \
+                    patch('psycopg2.extras.execute_values') as execute_values:
+                loaded = load_booking_events(input_path=source)
+        connect.assert_called_once_with('postgresql://synthetic-unused')
+        self.assertEqual(loaded.event_id.tolist(), ['valid'])
+        self.assertTrue(any('INSERT INTO booking_event_rejects' in call.args[0]
+                            for call in cursor.execute.call_args_list))
+        self.assertEqual(execute_values.call_args.args[2][0][0], 'valid')
+
     def test_cancelled_booking_is_not_counted_as_paid_revenue(self):
         events = pd.DataFrame([
             {'event_id': 'p1', 'booking_id': 'b1', 'event_type': 'booking.paid.v1', 'amount_cents': 500, 'currency_code': 'USD', 'event_time': pd.Timestamp('2026-12-19T10:00:00Z')},

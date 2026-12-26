@@ -61,3 +61,14 @@ tests.test_forecast_benchmark_contract tests.test_daily_forecast_features -q`
 passed **29/29** in the same environment. DATA-16 remains PARTIAL until the
 canonical daily label and cancellation semantics are explicitly defined and
 the live migration/E2E evidence exists.
+
+Additional synthetic checks passed in the same local-only setup:
+`PYTHONPATH=/private/tmp/df-g03-venv/lib/python3.12/site-packages
+/private/tmp/dataforge-mlflow3-review/bin/python -m unittest
+tests.test_fraud_history_requirement -q` passed **7/7**, and
+`PYTHONPATH=/private/tmp/df-g03-venv/lib/python3.12/site-packages
+MLFLOW_DISABLE_AGENT_HINT=1 /private/tmp/dataforge-mlflow3-review/bin/python
+-m unittest tests.test_forecast_request_validation -q` passed **3/3**. These
+exercise synthetic temporal fraud splits/history requirements and forecast
+request validation. They do not establish real fraud efficacy, external
+identity, or live database serving.

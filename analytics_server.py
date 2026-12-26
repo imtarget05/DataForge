@@ -1512,7 +1512,7 @@ def _forecast_dashboard_summary(manifest: dict) -> dict:
     if candidate_wape >= baseline_wape:
         raise RuntimeError('forecast_dashboard_metric_gate_invalid')
     test_rows = metrics.get('test_rows')
-    if type(test_rows) is not int or not 1 <= test_rows <= 366:
+    if type(test_rows) is not int or test_rows < 1:
         raise RuntimeError('forecast_dashboard_metrics_invalid')
 
     source = manifest.get('source')
@@ -1529,7 +1529,8 @@ def _forecast_dashboard_summary(manifest: dict) -> dict:
         raise RuntimeError('forecast_dashboard_points_source_invalid')
     if points_source == 'deterministic_synthetic_fixture' and not points:
         raise RuntimeError('forecast_dashboard_points_invalid')
-    if points_source == 'deterministic_synthetic_fixture' and len(points) != test_rows:
+    if points_source == 'deterministic_synthetic_fixture' and (
+            test_rows > 366 or len(points) != test_rows):
         raise RuntimeError('forecast_dashboard_points_invalid')
 
     normalized_points = []

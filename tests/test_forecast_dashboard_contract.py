@@ -102,6 +102,7 @@ class ForecastDashboardContractTests(unittest.TestCase):
             _forecast_dashboard_summary(private)
         private['holdout_points_source'] = None
         private['holdout_predictions'] = []
+        private['metrics']['test_rows'] = 900
         self.assertEqual(_forecast_dashboard_summary(private)['holdout_predictions'], [])
 
     def test_endpoint_requires_auth_and_returns_sanitized_promoted_summary(self):

@@ -133,11 +133,13 @@ workflow and dbt metadata passed, and
 `tests.test_ci_workflow_contract -v` passed **5/5**, including the new
 least-privilege assertion. A concurrent push placed `fe0a848` on `origin/main`
 and started run [51927267791](https://github.com/imtarget05/DataForge/actions/runs/51927267791)
-before this session detected it. I submitted cancellation and verified the
-run concluded `cancelled`: `ml-lifecycle` had passed, while `python` was
-cancelled during requirements installation and later steps were skipped. The
-hosted Gold E2E and full workflow therefore have no completed hosted evidence.
-This session did not run a push or workflow-trigger command.
+before this session detected it. After the first cancellation request, API
+polling showed attempt 2 in progress; this session did not request a rerun. I
+submitted cancellation again and verified attempt 2 concluded `cancelled`:
+`ml-lifecycle` passed, while `python` was cancelled during requirements
+installation and later steps were skipped. The hosted Gold E2E and full
+workflow therefore have no completed hosted evidence. This session did not
+run a push or workflow-trigger command.
 
 The exact loopback database guard lives in `scripts/gold_ci_isolation.py` so
 its URL identity checks do not import Mage. `tests.test_gold_ci_isolation -v`

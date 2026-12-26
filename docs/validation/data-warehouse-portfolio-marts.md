@@ -31,6 +31,15 @@ these marts into PostgreSQL, schedule them in Mage, apply warehouse access
 control or connect them to real CommerceX order data. Those remain delivery
 work before claiming an integrated enterprise warehouse.
 
+Hosted [DataForge run 51944514536](https://github.com/imtarget05/DataForge/actions/runs/51944514536)
+at `ae3fc37` passed **435/435** Python unit tests, including the eight mart
+contract tests. The isolated PostgreSQL Gold/Mage fixture, ML lifecycle and
+browser jobs passed. The workflow remains red because the strict dependency
+audit reports 266 known vulnerabilities in 12 packages from the pinned Mage
+chain. This hosted run tests the pure mart builder; the Gold/Mage fixture is
+for the separate booking CDC mart, not publication of these synthetic
+order-line marts.
+
 ## Remaining acceptance boundary
 
 DATA-06 remains **PARTIAL** until this shape is published through the DataForge

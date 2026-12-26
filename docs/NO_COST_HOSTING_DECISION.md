@@ -4,6 +4,9 @@ The separate public URL, <https://dataforge-lab-tan.pages.dev/>, returned HTTP
 200 on 26 Dec 2026. Its checked-in `public-demo/` code runs a synthetic browser
 interaction. It does not host Mage, Kafka, Debezium, PostgreSQL, MLflow, or the
 authenticated analytics API.
+Cloudflare's [Pages pricing](https://developers.cloudflare.com/pages/functions/pricing/)
+states that static asset requests do not invoke Functions and are free and
+unlimited; this demo currently has no Pages Functions.
 
 The local Compose stack requires PostgreSQL configured for CDC, Kafka, and
 Debezium. Render's [Free plan documentation](https://render.com/docs/free)

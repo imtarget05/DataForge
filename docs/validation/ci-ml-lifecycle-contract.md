@@ -103,6 +103,15 @@ unavailable project `.venv` or the Mage core environment. The finding remains
 open; no package was installed or changed. The workflow was not triggered,
 and this local check does not establish hosted runner behavior.
 
+The existing DataForge core verification environment was audited separately
+with `/private/tmp/dataforge-security-env/bin/python -m pip_audit --path
+/private/tmp/dataforge-full-venv/lib/python3.12/site-packages --format=json`.
+It found **264 findings across 12 packages**; four findings have no fix
+version in the advisory response. The report is outside the repository at
+`/tmp/dataforge-pip-audit-core-current.json`. `pip check` for this environment
+reported no broken requirements. This temporary core environment is not the
+missing project `.venv`; no package was changed. G06 remains open.
+
 ## dbt project metadata static recheck, 26 Dec 2026
 
 `yamllint -s dbt/models/sources.yml dbt/models/lineage.yml

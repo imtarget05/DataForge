@@ -127,3 +127,40 @@ sources:
             tests: [not_null]
           - name: source_events
             tests: [not_null]
+  - name: portfolio
+    schema: dataforge_portfolio
+    meta:
+      owner: analytics-engineering
+      classification: internal
+      retention: 90d
+    tables:
+      - name: current_fact_sales_order_line
+        meta:
+          owner: analytics-engineering
+          classification: internal
+          retention: 90d
+          grain: order_line_id
+      - name: current_mart_sales_performance
+        meta:
+          owner: analytics-engineering
+          classification: internal
+          retention: 90d
+          grain: date_key,product_key,currency_code
+      - name: current_mart_customer_analytics
+        meta:
+          owner: analytics-engineering
+          classification: internal
+          retention: 90d
+          grain: customer_key,currency_code
+      - name: current_mart_demand_daily
+        meta:
+          owner: analytics-engineering
+          classification: internal
+          retention: 90d
+          grain: date_key,product_key
+      - name: current_mart_inventory_snapshot
+        meta:
+          owner: analytics-engineering
+          classification: internal
+          retention: 90d
+          grain: date_key,product_key,warehouse_key

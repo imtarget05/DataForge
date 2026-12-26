@@ -67,6 +67,29 @@ def _verify_authenticated_api(url: str) -> None:
             raise AssertionError(f'portfolio_api_untrusted_dataset: {rejected}')
 
 
+def _verify_reconciliation_sql(url: str) -> None:
+    """Execute the dbt singular-test SQL against published PostgreSQL views."""
+    names = (
+        'portfolio_sales_reconciles_to_fact.sql',
+        'portfolio_customer_reconciles_to_fact.sql',
+        'portfolio_demand_reconciles_to_sales.sql',
+    )
+    with closing(psycopg2.connect(url)) as connection, connection, connection.cursor() as cursor:
+        cursor.execute('SET TRANSACTION READ ONLY')
+        for name in names:
+            sql = (ROOT / 'dbt' / 'tests' / name).read_text()
+            for table in (
+                    'current_fact_sales_order_line', 'current_mart_sales_performance',
+                    'current_mart_customer_analytics', 'current_mart_demand_daily'):
+                sql = sql.replace("{{ source('portfolio', '" + table + "') }}",
+                                  f'{SCHEMA}.{table}')
+            if '{{' in sql or '}}' in sql:
+                raise AssertionError(f'portfolio_dbt_unresolved_source: {name}')
+            cursor.execute(sql)
+            if cursor.fetchone() is not None:
+                raise AssertionError(f'portfolio_dbt_reconciliation_failed: {name}')
+
+
 def main() -> int:
     url = validated_ci_database_url(os.environ)
     with closing(psycopg2.connect(url)) as connection, connection.cursor() as cursor:
@@ -91,7 +114,8 @@ def main() -> int:
                 if actual != expected:
                     raise AssertionError(f'portfolio_mart_snapshot_mismatch: {actual!r}')
                 _verify_authenticated_api(url)
-        print('PASS portfolio Mage CLI publication, idempotent replay and authenticated API')
+                _verify_reconciliation_sql(url)
+        print('PASS portfolio Mage CLI publication, replay, authenticated API and reconciliation SQL')
         return 0
     finally:
         with closing(psycopg2.connect(url)) as connection, connection, connection.cursor() as cursor:

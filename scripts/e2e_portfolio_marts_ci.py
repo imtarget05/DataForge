@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import os
+import json
 import subprocess
 import tempfile
 from contextlib import closing
 from pathlib import Path
+from unittest.mock import patch
 
 import psycopg2
 
@@ -31,6 +33,40 @@ def _snapshot(url: str) -> tuple[int, tuple, int, int, int]:
     return batches, sales, facts, demand, inventory
 
 
+def _verify_authenticated_api(url: str) -> None:
+    """Exercise the WSGI route against the same published PostgreSQL snapshot."""
+    import analytics_server
+
+    def request(dataset: str, token: str) -> tuple[str, dict]:
+        responses: list[str] = []
+        environ = {
+            'PATH_INFO': '/v1/analytics/portfolio-marts',
+            'REQUEST_METHOD': 'GET',
+            'QUERY_STRING': f'dataset={dataset}&limit=100',
+            'HTTP_AUTHORIZATION': f'Bearer {token}',
+        }
+        body = b''.join(analytics_server.application(
+            environ, lambda status, _headers: responses.append(status)))
+        return responses[0], json.loads(body)
+
+    with patch.object(analytics_server, 'DATABASE_URL', url), \
+            patch.object(analytics_server, 'TOKEN', 'synthetic-ci-token'):
+        denied, _ = request('sales_performance', 'wrong-token')
+        if denied != '401 Unauthorized':
+            raise AssertionError(f'portfolio_api_auth_bypass: {denied}')
+        for dataset, expected_rows in (
+                ('sales_performance', 6), ('customer_analytics', 4),
+                ('demand_daily', 5), ('inventory_snapshot', 4)):
+            status, payload = request(dataset, 'synthetic-ci-token')
+            if (status != '200 OK' or payload.get('dataset') != dataset or
+                    payload.get('contract_version') != 'portfolio-star-v1' or
+                    len(payload.get('rows', [])) != expected_rows):
+                raise AssertionError(f'portfolio_api_snapshot_mismatch: {dataset}: {status}: {payload}')
+        rejected, _ = request('not_a_mart', 'synthetic-ci-token')
+        if rejected != '404 Not Found':
+            raise AssertionError(f'portfolio_api_untrusted_dataset: {rejected}')
+
+
 def main() -> int:
     url = validated_ci_database_url(os.environ)
     with closing(psycopg2.connect(url)) as connection, connection.cursor() as cursor:
@@ -54,7 +90,8 @@ def main() -> int:
                 actual = _snapshot(url)
                 if actual != expected:
                     raise AssertionError(f'portfolio_mart_snapshot_mismatch: {actual!r}')
-        print('PASS portfolio Mage CLI publication and idempotent replay')
+                _verify_authenticated_api(url)
+        print('PASS portfolio Mage CLI publication, idempotent replay and authenticated API')
         return 0
     finally:
         with closing(psycopg2.connect(url)) as connection, connection, connection.cursor() as cursor:

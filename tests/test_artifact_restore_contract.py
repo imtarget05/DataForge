@@ -206,6 +206,31 @@ class ArtifactRestoreContractTests(unittest.TestCase):
         self.assertEqual(report['result'], 'FAIL')
         self.assertFalse(report['source_unchanged'])
 
+    def test_restore_detects_database_removed_during_synthetic_backup(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            database = root / 'artifacts' / 'tracking.sqlite3'
+            database.parent.mkdir()
+            with sqlite3.connect(database) as connection:
+                connection.execute('CREATE TABLE synthetic_runs (run_id text PRIMARY KEY)')
+                connection.execute('INSERT INTO synthetic_runs VALUES (?)', ('run-a',))
+            original_backup = restore.backup_database
+
+            def remove_synthetic_source(source, target):
+                original_backup(source, target)
+                source.unlink()
+
+            output = io.StringIO()
+            with patch.object(restore, 'backup_database', side_effect=remove_synthetic_source), \
+                    redirect_stdout(output):
+                exit_code = restore.main(root)
+
+        report = json.loads(output.getvalue())
+        self.assertEqual(exit_code, 1)
+        self.assertEqual(report['result'], 'FAIL')
+        self.assertFalse(report['sqlite_source_paths_unchanged'])
+        self.assertFalse(report['source_unchanged'])
+
 
 if __name__ == '__main__':
     unittest.main()

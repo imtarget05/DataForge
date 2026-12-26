@@ -58,11 +58,11 @@ Hosted [run 51913274440](https://github.com/imtarget05/DataForge/actions/runs/51
 ## Artifact restore contract and synthetic E2E recheck, 26 Dec 2026
 
 `/private/tmp/dataforge-mlflow3-review/bin/python -m unittest
-tests.test_artifact_restore_contract -q` passed **10/10**. A synthetic temporary
+tests.test_artifact_restore_contract -q` passed **11/11**. A synthetic temporary
 root exercised the full archive/SQLite backup/restore path. Verification
 compares file checksums, SQLite table counts and schema/row dump hashes;
 same-count content corruption and a source change during the drill both fail
-closed. Added/removed SQLite source paths, snapshot symlinks and an empty
+closed. Added and removed SQLite source paths, snapshot symlinks and an empty
 snapshot root are rejected. The source fixture remained unchanged on the
 successful path. No existing artifact store,
 MLflow database, or monitoring database was read or restored; actual

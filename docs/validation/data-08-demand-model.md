@@ -48,5 +48,13 @@ wrong digest and stale alias revision before committing a synthetic approval.
 
 Hosted [run 51949610990](https://github.com/imtarget05/DataForge/actions/runs/51949610990)
 verified the candidate drill: baseline WAPE 3.00%, candidate WAPE 0.45% on the
-deterministic fixture. The later promotion E2E is local pending hosted CI.
+deterministic fixture. The later promotion E2E passed locally in an isolated
+temporary MLflow registry; it also seeded a revenue manifest and confirmed
+that demand promotion leaves it byte-for-byte unchanged. Hosted
+[run 51975796609](https://github.com/imtarget05/DataForge/actions/runs/51975796609)
+passed **470/470** unit tests, the isolated demand promotion gate, the
+portfolio Mage/PostgreSQL step, and the browser demo job. The full workflow
+still fails its strict dependency audit: 266 advisories in 12 Mage-chain
+packages. The revenue-manifest sentinel was added after that hosted run and
+has only local evidence until the next run.
 Neither number is a production accuracy claim. DATA-08 remains **PARTIAL**.

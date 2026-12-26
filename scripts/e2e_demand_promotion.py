@@ -17,6 +17,10 @@ def main() -> int:
     if os.environ.get('MLFLOW_TRACKING_URI'):
         raise RuntimeError('demand_promotion_e2e_requires_isolated_tracking')
     with tempfile.TemporaryDirectory(prefix='dataforge-demand-promotion-') as root:
+        revenue_manifest = Path(root) / 'forecast_model.json'
+        revenue_sentinel = json.dumps({'model_name': 'DataForgeDailyRevenue',
+                                       'model_version': 41}).encode()
+        revenue_manifest.write_bytes(revenue_sentinel)
         candidate = train_candidate(synthetic_demand_fixture(), Path(root),
                                     source='synthetic_fixture')
         path = Path(candidate['candidate_path'])
@@ -51,6 +55,7 @@ def main() -> int:
         result = json.loads(command.stdout.strip().splitlines()[-1])
         manifest = json.loads((Path(root) / 'demand_model.json').read_text())
         if (result['status'] != 'promoted' or result['audit_status'] != 'recorded' or
+                revenue_manifest.read_bytes() != revenue_sentinel or
                 manifest['model_name'] != MODEL_NAME or
                 manifest['promotion_status'] != 'promoted' or
                 manifest['model_version'] != candidate['model_version'] or
@@ -66,6 +71,7 @@ def main() -> int:
             'version': manifest['model_version'], 'approval': 'synthetic_fixture',
             'missing_approval': 'blocked', 'digest_mismatch': 'rejected',
             'stale_alias': 'conflict', 'audit_status': result['audit_status'],
+            'revenue_manifest_unchanged': True,
         }, sort_keys=True))
     return 0
 

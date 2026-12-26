@@ -74,7 +74,9 @@ production promotion criteria.
 MLflow registry. The E2E rejected a missing approval and mismatched manifest
 digest, returned a conflict for a stale champion revision, then recorded the
 approved synthetic candidate as champion and wrote `demand_model.json` with an
-audit status of `recorded`. Its artifacts and registry were removed with the
+audit status of `recorded`. A seeded revenue manifest remained byte-for-byte
+unchanged, verifying the demand promotion path does not overwrite the separate
+revenue model state. Its artifacts and registry were removed with the
 temporary directory. The reviewer identity and fixture are synthetic test
 inputs; this does not approve a real model or prove a serving route.
 

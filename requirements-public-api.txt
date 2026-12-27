@@ -1,0 +1,4 @@
+# Authenticated, read-only Gold API. Mage and ML runtimes are installed only
+# in private pipeline/serving environments, not in this public process.
+psycopg2-binary==2.9.10
+kafka-python==3.0.13

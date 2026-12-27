@@ -23,3 +23,8 @@ recovery stack. Its lack of durable local storage and the unverified billing
 state prevent this route from satisfying the current full-stack demo gates.
 Hosted CI verifies synthetic Mage/PostgreSQL behavior; the Pages URL remains a
 browser interaction preview.
+
+A separate [read-only analytics entry point](validation/public-analytics-entrypoint.md)
+now runs locally with a minimal, independently audited dependency set. It
+still needs a durable private warehouse and a verified no-charge hosting path
+before its URL can be published as a full-stack CV demo.

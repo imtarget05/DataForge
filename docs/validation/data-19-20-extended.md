@@ -1,9 +1,9 @@
 # DATA-19/20 extended acceptance status
 
 This supplements the bounded local evidence in [DATA-19](data-19-spark.md) and
-[DATA-20](data-20-debezium.md). All runtime results below are historical local
-synthetic evidence; the current session did not rerun Spark, Kafka, Debezium,
-or PostgreSQL.
+[DATA-20](data-20-debezium.md). DATA-19 was rerun on an isolated local
+Spark/Kafka/PostgreSQL fixture on 27 Dec 2026; see its page for the current
+result. The DATA-20 Debezium result below remains historical.
 
 ## Verified on the recorded single-partition fixtures
 
@@ -31,6 +31,5 @@ or PostgreSQL.
   Removed-column, non-null default, incompatible type-change alerting, fresh
   independent source provenance and broader partition/recovery cases remain
   open.
-- Historical local runs are not current-session verification and are not
-  production RTO/RPO or source-safety evidence. No source topic, group or stack
-  was touched in the current restricted session.
+- The current DATA-19 run is single-partition synthetic evidence, not
+  production RTO/RPO or source-safety evidence. DATA-20 was not rerun here.

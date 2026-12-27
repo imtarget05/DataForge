@@ -18,6 +18,16 @@ from scripts.spark_cdc import run, session
 BROKER = '127.0.0.1:29092'
 
 
+def child_env(**updates):
+    env = dict(os.environ, **updates)
+    root = str(Path(__file__).resolve().parent.parent)
+    paths = [part for part in env.get('PYTHONPATH', '').split(os.pathsep) if part]
+    if root not in paths:
+        paths.append(root)
+    env['PYTHONPATH'] = os.pathsep.join(paths)
+    return env
+
+
 def interrupt_after_commit():
     from scripts import spark_cdc
     spark = session()
@@ -50,7 +60,7 @@ def interrupt_after_commit():
 
 def gold(dsn, expected):
     from scripts.e2e_cdc_mart import mart_snapshot
-    env = dict(os.environ, DATAFORGE_DATABASE_URL=dsn)
+    env = child_env(DATAFORGE_DATABASE_URL=dsn)
     for key in ('DATAFORGE_REPLAY_START_DATE', 'DATAFORGE_REPLAY_END_DATE'):
         env.pop(key, None)
     subprocess.run([str(Path(sys.executable).with_name('mage')), 'run', '.',
@@ -106,8 +116,8 @@ def main(tmp):
             emit(2)
             producer.send(topic, value=b'broken')
             producer.flush()
-        env = dict(os.environ, SPARK_CDC_TOPIC=topic, SPARK_WAREHOUSE_DSN=stream,
-                   SPARK_CHECKPOINT=str(checkpoint))
+        env = child_env(SPARK_CDC_TOPIC=topic, SPARK_WAREHOUSE_DSN=stream,
+                        SPARK_CHECKPOINT=str(checkpoint))
         for key in ('PYSPARK_GATEWAY_PORT', 'PYSPARK_GATEWAY_SECRET'):
             env.pop(key, None)
         fault = subprocess.run([sys.executable, '-c',
@@ -122,8 +132,8 @@ def main(tmp):
         run(spark, BROKER, topic, stream, checkpoint)
         subprocess.run([str(Path(sys.executable).with_name('mage')), 'run', '.',
                         'spark_cdc_batch', '--test'], check=True,
-                       env=dict(os.environ, SPARK_KAFKA_BOOTSTRAP=BROKER,
-                                SPARK_CDC_TOPIC=topic, SPARK_WAREHOUSE_DSN=batch))
+                       env=child_env(SPARK_KAFKA_BOOTSTRAP=BROKER,
+                                     SPARK_CDC_TOPIC=topic, SPARK_WAREHOUSE_DSN=batch))
         for dsn in (batch, stream):
             with closing(psycopg2.connect(dsn)) as db, db.cursor() as c:
                 c.execute('SELECT count(*) FROM raw_cdc_events')

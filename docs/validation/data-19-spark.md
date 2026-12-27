@@ -1,12 +1,8 @@
 # DATA-19 local Spark validation
 
-> **Current execution restriction (2026-12-22):** The commands and runtime
-> results below are historical evidence only. Do not execute them in the
-> current session. The user prohibited rerunning rehearsal, creating or
-> deleting Kafka/warehouse resources, and installing or downloading software.
-> Only read-only readiness checks are allowed. The current project environment
-> has no PySpark, so DATA-19 acceptance remains open until a separately
-> authorized environment is available.
+> **Evidence scope:** The 22 Dec runs below are historical. A new isolated
+> single-partition rerun on 27 Dec is recorded at the end of this page. Neither
+> run proves multi-partition scale or production recovery.
 
 Use the existing Python 3.12 DataForge environment, JDK 17 and local Compose Kafka and PostgreSQL warehouse. The current launcher requires a local Kafka connector JAR. The initial run populated the Ivy cache with spark-sql-kafka-0-10_2.12 3.5.6 and its dependencies. Set the driver class path to a directory containing only the reviewed dependency set. The driver binds locally for this drill. The fixture creates a unique single-partition topic and two temporary warehouse schemas. It removes these objects when the drill exits normally.
 
@@ -40,3 +36,26 @@ the DATA-19 runtime acceptance above remains historical evidence.
 The extended command above exited 0 after two harness corrections. The first attempt raced Py4J shutdown, and the second allowed buffered rows to continue after JVM termination. The final harness stops iteration at the injected fault and verifies the child JVM exit signal, 10,001 durable raw positions and no batch 2 commit before resuming.
 
 Mage initially materialized 10,000 bookings and 1,000,000 cents. After restart, the corrected prior day had 350 cents and the second day had 999,800 cents. Batch, recovered stream and repeated Mage refresh matched across 9,999 facts (f422c17ce425c3aeb2dfb68954761ed3) and two Gold rows (578847cdd704fa1692a4c2a1ed4e7847). These are deterministic SQL comparison fingerprints. This supersedes the earlier JVM and Gold limitations for the single-partition drill. See [DATA-20](data-20-debezium.md) for the separate retained Debezium topic replay.
+
+## Current isolated rerun, 27 Dec 2026
+
+Installed the pinned PySpark 3.5.6 into a fresh `/tmp` target because the old
+target lacked `pyspark/sql/session.py`. The first runtime attempt reached Mage
+but failed importing `gold_publication`: `python -m scripts.e2e_spark_cdc`
+adds the repository root to the parent process path, while the Mage child did
+not inherit it when `PYTHONPATH` named only PySpark. The harness now appends
+the resolved repository root to each child process's `PYTHONPATH`.
+
+The second run of `SPARK_LOCAL_IP=127.0.0.1 PYTHONPATH=/tmp/dataforge-spark-20261227
+.venv/bin/python -m scripts.e2e_spark_cdc`, with the reviewed Kafka connector
+JAR and driver class path described above, exited **0**. The log showed initial
+Gold completion; the deliberately killed JVM left offset 10000 durable without
+checkpoint batch 2; the resumed stream recorded batch IDs 0, 1, 2. Mage's
+batch and Gold checks passed. Both paths and a repeat Gold refresh matched
+9,999 facts and two Gold rows with the same fingerprints above. The local raw
+log is `/tmp/dataforge-spark-current-20261227-rerun.log` (SHA-256
+`0965ea8b06e5a74b58ca945af235babb5ca4c69c8c7448876e40090ab6f60c72`);
+it is not published because third-party logs may contain local runtime paths.
+After exit, Kafka had zero `spark_` topics and PostgreSQL had zero `spark_`
+schemas. This is current single-partition synthetic evidence, not the open
+multi-partition, mixed-currency, throughput or production recovery gates.

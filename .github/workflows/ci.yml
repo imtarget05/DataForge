@@ -45,6 +45,48 @@ jobs:
           npm ci --prefix scripts/browser-demo --ignore-scripts
           --no-audit --no-fund
       - run: npm --prefix scripts/browser-demo test
+  edge-demo-d1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: scripts/edge-demo/package-lock.json
+      - run: npm ci --prefix scripts/edge-demo --ignore-scripts --no-audit --no-fund
+      - run: npm ci --prefix scripts/browser-demo --ignore-scripts --no-audit --no-fund
+      - name: Exercise Pages API and browser against local D1
+        run: |
+          set -euo pipefail
+          export WRANGLER_SEND_METRICS=false
+          edge_wrangler=scripts/edge-demo/node_modules/.bin/wrangler
+          state="$RUNNER_TEMP/dataforge-edge-state"
+          seed="$RUNNER_TEMP/dataforge-edge-seed.sql"
+          node scripts/edge_demo_seed.mjs "$seed"
+          "$edge_wrangler" d1 execute dataforge-edge-local --local \
+            --config edge-demo/wrangler.local.toml --persist-to "$state" \
+            --file edge-demo/schema.sql > /dev/null
+          "$edge_wrangler" d1 execute dataforge-edge-local --local \
+            --config edge-demo/wrangler.local.toml --persist-to "$state" \
+            --file "$seed" > /dev/null
+          "$edge_wrangler" pages dev public-demo \
+            --d1 DEMO_DB=11111111-1111-4111-8111-111111111111 \
+            --compatibility-date 2026-08-20 --persist-to "$state" \
+            --ip 127.0.0.1 --port 8799 > "$RUNNER_TEMP/edge-pages.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 40); do
+            if curl --fail --silent --show-error \
+              'http://127.0.0.1:8799/api/ledger?currency=USD&period=14&session=123e4567-e89b-42d3-a456-426614174000' \
+              > /dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          EDGE_DEMO_URL=http://127.0.0.1:8799 node scripts/edge_demo_smoke.mjs
+          PUBLIC_DEMO_URL=http://127.0.0.1:8799 node scripts/browser-demo/smoke.cjs
   python:
     runs-on: ubuntu-latest
     services:

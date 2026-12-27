@@ -16,6 +16,8 @@ mlruns/
 .venv-forecast/
 .venv-dbt/
 scripts/browser-demo/node_modules/
+scripts/edge-demo/node_modules/
+.wrangler/
 artifacts/forecast_metrics.json
 artifacts/forecast_model.json
 

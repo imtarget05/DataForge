@@ -2,6 +2,9 @@
 const $ = id => document.getElementById(id)
 const days = [4,6,4,6,7,3,5,7,6,7,4,6,5,4,6,8,5,6,4,7,8,4,6,5,7,6,8,5,7,8]
 const state = JSON.parse(sessionStorage.getItem('df-ledger-1') || '{"period":14,"currency":"USD","runs":0,"added":[],"posted":[]}')
+const apiSession = sessionStorage.getItem('df-api-session') || crypto.randomUUID()
+sessionStorage.setItem('df-api-session', apiSession)
+let apiMode=false, apiRows=null, apiError=''
 const channels = ['Thẻ quốc tế','Chuyển khoản','Ví điện tử','QR Pay']
 const labels = ['Đã khớp','Chờ đối soát','Trùng mã','Sai số tiền']
 const pad = n => String(n).padStart(2,'0')
@@ -15,6 +18,7 @@ const money = () => state.currency==='USD'?'USD':'EUR'
 const period = () => [7,14,30].includes(state.period)?state.period:14
 let page=0, filter=-1, query='', selectedDay=0
 function transactions(){
+  if(apiMode && apiRows)return apiRows
   const c=money()
   const records=[]
   for(let day=31-period();day<=30;day++){
@@ -41,7 +45,7 @@ function chart(rows){
     const day=31-period()+i
     return {day,value:sum(rows.filter(r=>r.day===day))}
   })
-  const peak=Math.ceil(Math.max(...daily.map(d=>d.value))/100000)*1000
+  const peak=Math.max(1,Math.ceil(Math.max(...daily.map(d=>d.value))/100000)*1000)
   return `<div class="plot"><div class="axis">${[4,3,2,1,0].map(k=>'<span>'+((peak*k/4).toLocaleString('vi-VN'))+'</span>').join('')}</div>
   <div class="columns">${daily.map(({day,value},i)=>`<button data-day="${day}" aria-pressed="${day===selectedDay}" aria-label="${date(day)} · ${fmt(value)} ${money()}">
   <svg viewBox="0 0 22 100" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="${100-value/peak}" width="22" height="${value/peak}" rx="2"/></svg>
@@ -66,14 +70,14 @@ function render(message=''){
   <div>Chờ đối soát<strong id="pending">${waiting.length}</strong></div>
   <div>Ngoại lệ<strong class="error">${records.length-done.length-waiting.length}</strong></div></section>
   <div class="charts"><section><div class="line"><h2>Giá trị theo ngày</h2><small>Tháng 11 · ${money()}</small></div>${chart(done)}</section>
-  <section><h2>Cơ cấu thanh toán</h2><div class="mix">${channels.map(channel=>({channel,value:sum(done.filter(r=>r.channel===channel))})).sort((a,b)=>b.value-a.value).map(({channel,value})=>`<div><div class="line">${channel}<b>${(value*100/total).toFixed(1).replace('.',',')}%</b></div><meter value="${value}" max="${total}"></meter></div>`).join('')}</div></section></div>
+  <section><h2>Cơ cấu thanh toán</h2><div class="mix">${channels.map(channel=>({channel,value:sum(done.filter(r=>r.channel===channel))})).sort((a,b)=>b.value-a.value).map(({channel,value})=>`<div><div class="line">${channel}<b>${(total?value*100/total:0).toFixed(1).replace('.',',')}%</b></div><meter value="${value}" max="${Math.max(1,total)}"></meter></div>`).join('')}</div></section></div>
   <section class="ledger"><div class="tools"><h2>Danh sách giao dịch</h2><div class="push"></div>
   <button id="late" ${state.added.includes(money())?'disabled':''}>${add} Bổ sung giao dịch muộn</button>
   <button id="run">${refresh} ${waiting.length?'Đối soát ('+waiting.length+')':'Đối soát lại'}</button></div>
   <div class="tools filters"><input type="search" id="search" placeholder="Tìm mã giao dịch" aria-label="Tìm mã giao dịch"><select id="status" aria-label="Trạng thái"><option value="-1">Tất cả trạng thái</option>${labels.map((l,i)=>`<option value="${i}">${l}</option>`).join('')}</select>${selectedDay?'<button id="clear">'+date(selectedDay)+' ×</button>':''}<output id="result">${message}</output></div>
   <div class="row head"><span>Mã giao dịch</span><span>Thời gian</span><span>Kênh thanh toán</span><span>Số tiền (${money()})</span><span>Trạng thái</span></div>
   <div id="rows"></div><div class="line pages"><span id="range"></span><div><button id="prev" aria-label="Trang trước">‹</button> <button id="next" aria-label="Trang sau">›</button></div></div></section>
-  <footer class="line">Dữ liệu mẫu<button id="reset">Khôi phục dữ liệu mẫu</button></footer></div><dialog id="detail"></dialog>`
+  <footer class="line"><span id="source">${apiMode?'API + D1 · dữ liệu mẫu':'Bản xem trước · dữ liệu mẫu'}</span><button id="reset">Khôi phục dữ liệu mẫu</button></footer></div><dialog id="detail"></dialog>`
   $('currency').value=money()
   $('status').value=filter
   $('search').value=query
@@ -81,11 +85,26 @@ function render(message=''){
   $('status').onchange=e=>{filter=Number(e.target.value);page=0;table()}
   $('prev').onclick=()=>{page--;table()}
   $('next').onclick=()=>{page++;table()}
-  $('period').onchange=e=>{state.period=Number(e.target.value);clear();render()}
-  $('currency').onchange=e=>{state.currency=e.target.value;clear();render()}
-  $('reset').onclick=()=>{Object.assign(state,{period:14,currency:'USD',runs:0,posted:[],added:[]});clear();render();scrollTo(0,0)}
-  $('late').onclick=()=>{state.added.push(money());clear();filter=1;render('Đã nhận giao dịch ngày 29/11')}
-  $('run').onclick=()=>{
+  $('period').onchange=async e=>{state.period=Number(e.target.value);clear();if(apiMode)await loadApi();render()}
+  $('currency').onchange=async e=>{state.currency=e.target.value;clear();if(apiMode)await loadApi();render()}
+  $('reset').onclick=async()=>{
+    if(apiMode && !await apiAction('reset'))return
+    Object.assign(state,{period:14,currency:'USD',runs:0,posted:[],added:[]})
+    clear();if(apiMode)await loadApi();render();scrollTo(0,0)
+  }
+  $('late').onclick=async()=>{
+    if(apiMode && !await apiAction('add_late'))return
+    if(!state.added.includes(money()))state.added.push(money())
+    clear();filter=1;if(apiMode)await loadApi();render('Đã nhận giao dịch ngày 29/11')
+  }
+  $('run').onclick=async()=>{
+    if(apiMode){
+      const result=await apiAction('reconcile')
+      if(!result)return
+      state.runs++;clear();await loadApi()
+      render('Kỳ '+state.runs+' · '+result.changed+' giao dịch mới · '+fmt(result.amount_cents)+' '+money())
+      return
+    }
     state.posted.push(...waiting.map(r=>r.id))
     state.runs++
     clear()
@@ -123,4 +142,26 @@ function table(){
     $('detail').showModal()
   })
 }
+async function loadApi(){
+  try{
+    const params=new URLSearchParams({session:apiSession,currency:money(),period:String(period())})
+    const response=await fetch('/api/ledger?'+params,{cache:'no-store'})
+    if(response.status===404){apiMode=false;apiRows=null;apiError='';return}
+    if(!response.ok)throw Error('API '+response.status)
+    const data=await response.json()
+    if(!Array.isArray(data.records))throw Error('API response')
+    apiMode=true;apiRows=data.records;apiError=''
+    state.added=state.added.filter(currency=>currency!==money())
+    if(data.late_added)state.added.push(money())
+  }catch(error){apiError='Không tải được API đối soát: '+error.message;apiRows=[];apiMode=true}
+}
+async function apiAction(action){
+  try{
+    const response=await fetch('/api/ledger',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({session:apiSession,currency:money(),period:period(),action})})
+    if(!response.ok)throw Error('API '+response.status)
+    return await response.json()
+  }catch(error){render('Không thực hiện được: '+error.message);return null}
+}
 render()
+loadApi().then(()=>render(apiError))

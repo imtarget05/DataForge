@@ -1,0 +1,8 @@
+{
+  "name": "dataforge-edge-demo-check",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "wrangler": "4.125.0"
+  }
+}

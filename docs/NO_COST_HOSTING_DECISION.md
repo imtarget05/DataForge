@@ -28,3 +28,9 @@ A separate [read-only analytics entry point](validation/public-analytics-entrypo
 now runs locally with a minimal, independently audited dependency set. It
 still needs a durable private warehouse and a verified no-charge hosting path
 before its URL can be published as a full-stack CV demo.
+
+An [API+D1 edge slice](validation/edge-demo-d1.md) now passes local Pages
+Function and browser checks using synthetic transactions. Remote deployment
+waits for verification that this account is on Workers Free; its OAuth scope
+cannot read subscription details. This slice does not run Mage or CDC and
+must be described separately from the local Gold-backed analytics service.

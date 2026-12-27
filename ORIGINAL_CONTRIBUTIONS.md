@@ -1,5 +1,7 @@
 # Original Contributions
 
+The [pinned Mage template comparison](docs/provenance/mage-0.9.81-file-matches.json) identifies five nonempty files copied byte-for-byte from Mage's generated project template at tag `0.9.81`, including the Titanic example loader/exporter, missing-values transformer, example pipeline metadata and `io_config.yaml`. Those files are upstream template material, not original DataForge features. Twelve empty package initializers also match the upstream empty blob. The comparison does not prove authorship of the remaining files or of modified template content.
+
 ## Transport booking event ledger and revenue mart
 
 - `data_loaders/load_booking_events.py`: reads version-shaped synthetic events from `fixtures/booking_events.csv`.

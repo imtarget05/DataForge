@@ -1,0 +1,69 @@
+{
+  "counts": {
+    "empty_blob_matches": 12,
+    "exact_blob_matches": 5,
+    "mage_paths": 5979,
+    "project_paths": 239,
+    "same_path": 3,
+    "same_path_identical": 0
+  },
+  "empty_blob_matches": [
+    "__init__.py",
+    "charts/__init__.py",
+    "custom/__init__.py",
+    "data_exporters/__init__.py",
+    "data_loaders/__init__.py",
+    "extensions/__init__.py",
+    "interactions/__init__.py",
+    "pipelines/__init__.py",
+    "pipelines/example_pipeline/__init__.py",
+    "scratchpads/__init__.py",
+    "transformers/__init__.py",
+    "utils/__init__.py"
+  ],
+  "exact_blob_matches": [
+    {
+      "git_blob": "cb7aa63aafdd0ce8a1c0b82f102f6e73ec7797ae",
+      "mage_paths": [
+        "mage_ai/data_preparation/templates/repo/data_exporters/export_titanic_clean.py"
+      ],
+      "project_path": "data_exporters/export_titanic_clean.py"
+    },
+    {
+      "git_blob": "c664e0f2d5869ac1100350d344be912a8a32b4ef",
+      "mage_paths": [
+        "mage_ai/data_preparation/templates/repo/data_loaders/load_titanic.py"
+      ],
+      "project_path": "data_loaders/load_titanic.py"
+    },
+    {
+      "git_blob": "ba31c95eb9ce4b200fd54244262b62a60373e8cf",
+      "mage_paths": [
+        "mage_ai/data_preparation/templates/repo/io_config.yaml"
+      ],
+      "project_path": "io_config.yaml"
+    },
+    {
+      "git_blob": "c04cfbcf8bbc6465b57c4cbef4c9d84edef1d3a3",
+      "mage_paths": [
+        "mage_ai/data_preparation/templates/repo/pipelines/example_pipeline/metadata.yaml"
+      ],
+      "project_path": "pipelines/example_pipeline/metadata.yaml"
+    },
+    {
+      "git_blob": "b9761c3e2b02dfd64932f60cb9e4debd3c604adc",
+      "mage_paths": [
+        "mage_ai/data_preparation/templates/repo/transformers/fill_in_missing_values.py"
+      ],
+      "project_path": "transformers/fill_in_missing_values.py"
+    }
+  ],
+  "mage_commit": "06ace39fc2db6726a02bb09b342042f30e05a559",
+  "mage_repository": "https://github.com/mage-ai/mage-ai",
+  "mage_tag": "0.9.81",
+  "same_path_differences": [
+    ".gitignore",
+    "README.md",
+    "requirements.txt"
+  ]
+}

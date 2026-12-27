@@ -134,6 +134,9 @@ def main() -> int:
         }
         unauthenticated_status, _ = request(
             '/v1/models/DataForgeDailyRevenue/rollback', 'POST', rollback_body)
+        analytics_rollback_status, _ = request(
+            '/v1/models/DataForgeDailyRevenue/rollback', 'POST', rollback_body,
+            analytics_token)
         rollback_status, rollback = request(
             '/v1/models/DataForgeDailyRevenue/rollback', 'POST', rollback_body,
             os.environ['DATAFORGE_MODEL_ADMIN_TOKEN'])
@@ -158,6 +161,7 @@ def main() -> int:
             'first_prediction_run_id_matches': first_prediction.get('run_id') == first['run_id'],
             'broken_candidate_prediction_status': failed_status,
             'unauthenticated_rollback_status': unauthenticated_status,
+            'analytics_rollback_status': analytics_rollback_status,
             'rollback_status': rollback_status,
             'from_version': rollback.get('from_version'),
             'to_version': rollback.get('to_version'),
@@ -183,6 +187,7 @@ def main() -> int:
             first_prediction.get('model_version') == expected_version and
             first_prediction.get('run_id') == first['run_id'] and
             failed_status == 503 and unauthenticated_status == 401 and
+            analytics_rollback_status == 401 and
             rollback_status == 200 and rollback.get('to_version') == expected_version and
             rollback.get('audit_status') == 'recorded' and
             rollback.get('cleared_monitoring_windows', 0) >= 1 and

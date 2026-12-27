@@ -33,6 +33,12 @@ DATAFORGE_TEST_LOCAL_IMAGE=dataforge-forecast:local-508c3188 MLFLOW_DISABLE_AGEN
 
 **DATA-24-T passed on disposable kind, 2026-12-22.** [Actions run 51068845386](https://github.com/imtarget05/DataForge/actions/runs/51068845386) at public commit 4f45d23 completed in 3m10s. The trace showed versions 1 → 2 → 2 during failed promotion → 1. The first and restored MLflow run ID was `4a9133c3177b489396e059252c292c84`. The v2 run ID remained `806a861c5dac4b64aab04c4b5e59cd62` during rejection. GitHub received the forecast_release_rejected annotation and the runner deleted the kind node. Resource configuration was 25m/32Mi requested and 250m/96Mi limited per pod. No load saturation was attempted.
 
+The same disposable kind workflow passed again on current `b4755a1` in
+[Actions run 52036583804](https://github.com/imtarget05/DataForge/actions/runs/52036583804)
+on 2026-12-27. The `rollout` job concluded success. This refreshes hosted
+rollout/rollback evidence at the current repository head before the FastAPI
+Gold route change; it does not establish production availability or RTO/RPO.
+
 ## Disposable GitHub Actions drill
 
 Run `gh workflow run forecast-kind.yml --ref main -R imtarget05/DataForge` for a manual drill on a standard Ubuntu runner. The workflow has read-only repository permissions. It creates a fresh kind cluster, builds an unpushed image tagged with the commit SHA and provisions a synthetic forecast model through the MLflow rollback test. Only a loopback port forward reaches the ClusterIP service. A short-lived token is supplied to a Kubernetes Secret over stdin. The runner deletes the cluster on exit.

@@ -6,9 +6,46 @@ from pathlib import Path
 from unittest.mock import patch
 from fastapi.testclient import TestClient
 import analytics_api as api
+from tests.test_demand_gold_api import gold_rows
+from tests.test_demand_inference import valid_manifest
 
 
 class GoldRoutes(unittest.TestCase):
+    def test_fastapi_demand_gold_proxies_auth_scope_prediction_and_audit(self):
+        class Model:
+            @staticmethod
+            def predict(_frame):
+                return [12.5]
+
+        client = TestClient(api.app)
+        with tempfile.TemporaryDirectory() as temporary, \
+                patch.object(api.gold, 'TOKEN', 'fixture'), \
+                patch.dict(api.os.environ, DATAFORGE_ARTIFACTS_DIR=temporary,
+                           DATAFORGE_ANALYTICS_TENANT='alpha',
+                           DATAFORGE_MONITORING_DB=temporary + '/audit.db'), \
+                patch.object(api.gold, '_demand_gold_rows', return_value=gold_rows()) as query, \
+                patch.object(api.gold, '_load_verified_demand_model', return_value=Model()):
+            (Path(temporary) / 'demand_model.json').write_text(json.dumps(valid_manifest()))
+            path = '/v1/predict/demand/gold'
+            self.assertEqual(client.post(path, json={'product_key': 1}).status_code, 401)
+            client.headers['Authorization'] = 'Bearer fixture'
+            self.assertEqual(client.post(path, json={'product_key': 2}).status_code, 422)
+            self.assertEqual(client.post(path, json={'product_key': 1},
+                                         headers=[('Authorization', 'Bearer fixture'),
+                                                  ('Authorization', 'Bearer fixture')]).status_code, 401)
+            self.assertEqual(client.post(path, content=b'x' * 129).status_code, 422)
+            query.assert_not_called()
+            response = client.post(path, json={'product_key': 1})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()['data_source'], 'gold')
+            self.assertEqual(response.json()['prediction_units'], 12.5)
+            self.assertTrue(response.headers['x-request-id'])
+            query.assert_called_once_with(1)
+            with sqlite3.connect(temporary + '/audit.db') as db:
+                rows = db.execute('SELECT route,status FROM analytics_outcomes ORDER BY rowid').fetchall()
+            self.assertEqual(rows, [(path, 401), (path, 422), (path, 401),
+                                    (path, 422), (path, 200)])
+
     def test_model_readiness_route_proxies_generic_ready_and_not_ready(self):
         client = TestClient(api.app)
         manifest = {

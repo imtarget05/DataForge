@@ -99,7 +99,7 @@ The lightweight dashboard/API reads `gold_daily_revenue` directly and returns a 
 
 Revenue queries and Gold-backed demand inference use read-only repeatable-read transactions with PostgreSQL `statement_timeout` set from `DATAFORGE_ANALYTICS_QUERY_TIMEOUT_MS` (default 5000, valid range 1–60000). Invalid configuration fails closed before database access; a PostgreSQL timeout is returned as a sanitized 503.
 
-`POST /v1/predict/demand/gold` accepts a bearer token and product key. It reads
+The WSGI analytics server and FastAPI surface both expose `POST /v1/predict/demand/gold`. The FastAPI route forwards to the same bounded WSGI handler and records a tenant-scoped outcome audit. It accepts a bearer token and product key. It reads
 14 consecutive daily labels from the current Gold demand mart, computes the
 next-day feature vector on the server and returns the promoted model's version
 with the prediction. Keep this route and the database private; the public

@@ -101,3 +101,13 @@ drill against disposable PostgreSQL, Mage Gold and portfolio mart publication,
 ML lifecycle and the public browser demo. The workflow result remains failed
 only at the enforced dependency audit. The Gold drill used synthetic rows and
 a stub prediction model; real labels and hosted full-stack service remain open.
+
+The FastAPI surface now forwards the Gold POST to the same WSGI contract,
+limits the request body to 128 bytes, rejects duplicate authorization headers,
+and persists an outcome audit. Focused ASGI and WSGI tests passed **10/10**.
+The disposable PostgreSQL drill also passed locally with FastAPI against the
+same synthetic Gold fixture: wrong token and product denied, prediction and
+replay stable, missing day rejected. It used a temporary PostgreSQL 16
+container on loopback port 55476 and a test-only URL validator substitution
+to preserve the CI fixture identity guard. The container was removed after
+the drill. The hosted CI result for this change is pending.

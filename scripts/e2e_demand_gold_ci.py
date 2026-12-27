@@ -11,7 +11,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 import psycopg2
+from fastapi.testclient import TestClient
 
+import analytics_api
 import analytics_server
 from scripts.gold_ci_isolation import validated_ci_database_url
 from tests.test_demand_inference import valid_manifest
@@ -26,6 +28,12 @@ def _call(product_key: int, token: str) -> tuple[str, dict]:
         'HTTP_AUTHORIZATION': 'Bearer ' + token,
     }, lambda status, _headers: statuses.append(status)))
     return statuses[-1], json.loads(result)
+
+
+def _call_fastapi(client: TestClient, product_key: int, token: str) -> tuple[int, dict]:
+    response = client.post('/v1/predict/demand/gold', json={'product_key': product_key},
+                           headers={'Authorization': 'Bearer ' + token})
+    return response.status_code, response.json()
 
 
 def main() -> int:
@@ -55,12 +63,18 @@ def main() -> int:
 
             with patch.object(analytics_server, 'DATABASE_URL', url), \
                     patch.object(analytics_server, 'TOKEN', 'synthetic-ci-token'), \
-                    patch.dict(os.environ, {'DATAFORGE_ARTIFACTS_DIR': root}), \
+                    patch.dict(os.environ, {'DATAFORGE_ARTIFACTS_DIR': root,
+                                            'DATAFORGE_MONITORING_DB': root + '/audit.db'}), \
                     patch.object(analytics_server, '_load_verified_demand_model', return_value=Model()):
+                client = TestClient(analytics_api.app)
                 if _call(1, 'wrong-token')[0] != '401 Unauthorized':
                     raise AssertionError('demand_gold_auth_bypass')
+                if _call_fastapi(client, 1, 'wrong-token')[0] != 401:
+                    raise AssertionError('demand_gold_fastapi_auth_bypass')
                 if _call(2, 'synthetic-ci-token')[0] != '422 Unprocessable Entity':
                     raise AssertionError('demand_gold_product_scope_bypass')
+                if _call_fastapi(client, 2, 'synthetic-ci-token')[0] != 422:
+                    raise AssertionError('demand_gold_fastapi_product_scope_bypass')
                 status, result = _call(1, 'synthetic-ci-token')
                 if (status != '200 OK' or result.get('data_source') != 'gold' or
                         result.get('history_end_date') != '2026-04-30' or
@@ -70,14 +84,19 @@ def main() -> int:
                     raise AssertionError('demand_gold_prediction_mismatch')
                 if _call(1, 'synthetic-ci-token') != (status, result):
                     raise AssertionError('demand_gold_replay_mismatch')
+                if _call_fastapi(client, 1, 'synthetic-ci-token') != (200, result):
+                    raise AssertionError('demand_gold_fastapi_prediction_mismatch')
                 with closing(psycopg2.connect(url)) as connection, connection, connection.cursor() as cursor:
                     cursor.execute('''DELETE FROM dataforge_portfolio.demand_fixture
                         WHERE product_key=%s AND date_key=%s''', (1, date(2026, 4, 24)))
                 if _call(1, 'synthetic-ci-token')[0] != '503 Service Unavailable':
                     raise AssertionError('demand_gold_gap_not_rejected')
+                if _call_fastapi(client, 1, 'synthetic-ci-token')[0] != 503:
+                    raise AssertionError('demand_gold_fastapi_gap_not_rejected')
         print(json.dumps({'result': 'PASS', 'source': 'disposable_postgresql_gold',
                           'auth': 'rejected', 'product_scope': 'rejected',
-                          'prediction': 'PASS', 'replay': 'stable', 'gap': 'rejected'}))
+                          'prediction': 'PASS', 'replay': 'stable', 'gap': 'rejected',
+                          'fastapi': 'PASS'}))
     finally:
         with closing(psycopg2.connect(url)) as connection, connection, connection.cursor() as cursor:
             cursor.execute('DROP SCHEMA dataforge_portfolio CASCADE')

@@ -222,6 +222,29 @@ class AnalyticsRequestValidationTests(unittest.TestCase):
         self.assertEqual(json.loads(body), {'error': 'invalid_rollback_request'})
         rollback.assert_not_called()
 
+    def test_rollback_never_falls_back_to_analytics_token(self):
+        payload = {'target_version': 7, 'expected_current_version': 8}
+        for admin_token in (None, 'analytics-only'):
+            settings = {} if admin_token is None else {'DATAFORGE_MODEL_ADMIN_TOKEN': admin_token}
+            with self.subTest(admin_token=admin_token), \
+                    patch.dict(os.environ, settings, clear=True), \
+                    patch('analytics_server.TOKEN', 'analytics-only'), \
+                    patch('analytics_server._rollback_forecast_model') as rollback:
+                status, body = call_rollback(payload, token='analytics-only')
+                self.assertEqual(status, '401 Unauthorized')
+                self.assertEqual(json.loads(body), {'error': 'unauthorized'})
+                rollback.assert_not_called()
+        with patch.dict(os.environ, {
+                'DATAFORGE_MODEL_ADMIN_TOKEN': 'admin-only-token-123',
+                'DATAFORGE_MODEL_REVIEWER_TOKENS': json.dumps({
+                    'reviewer@example.test': 'reviewer-secret-12345'})}, clear=True), \
+                patch('analytics_server.TOKEN', 'analytics-only'), \
+                patch('analytics_server._rollback_forecast_model') as rollback:
+            status, body = call_rollback(payload, token='reviewer-secret-12345')
+            self.assertEqual(status, '401 Unauthorized')
+            self.assertEqual(json.loads(body), {'error': 'unauthorized'})
+            rollback.assert_not_called()
+
     def test_watermark_freshness_marks_future_and_invalid_values_stale(self):
         now = datetime(2026, 12, 22, 12, tzinfo=UTC)
         self.assertEqual(_watermark_freshness(None, now),

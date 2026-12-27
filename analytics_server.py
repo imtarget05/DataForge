@@ -2178,9 +2178,7 @@ $('portfolio-dataset').addEventListener('change',loadPortfolio);
         return [json.dumps(result).encode()]
     rollback_match = re.fullmatch(r'/v1/models/([A-Za-z0-9_-]+)/rollback', path)
     if rollback_match and environ.get('REQUEST_METHOD') == 'POST':
-        model_admin_token = os.getenv('DATAFORGE_MODEL_ADMIN_TOKEN', TOKEN)
-        supplied = environ.get('HTTP_AUTHORIZATION', '')
-        if not model_admin_token or not hmac.compare_digest(supplied, f'Bearer {model_admin_token}'):
+        if not _model_admin_authorized(environ):
             start_response('401 Unauthorized', [('Content-Type', 'application/json'), ('WWW-Authenticate', 'Bearer')])
             return [b'{"error":"unauthorized"}']
         try:

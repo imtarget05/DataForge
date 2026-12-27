@@ -38,6 +38,10 @@ they do not establish real-world forecast quality or production identity.
   that the shared admin token is denied. The mapping must live in a private
   environment/secret store, never in the repository or a public demo. This is
   token-to-identity binding, not evidence that a real person reviewed a model.
+- Rollback now requires a separately configured model admin token. An absent
+  token or one equal to the analytics token is denied before rollback logic;
+  focused tests cover both cases and the existing valid-admin path. Reviewer
+  tokens do not authorize rollback.
 
 ## Still open
 

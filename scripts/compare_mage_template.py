@@ -13,7 +13,6 @@ from pathlib import Path
 
 
 MAGE_COMMIT = "06ace39fc2db6726a02bb09b342042f30e05a559"
-PROJECT_COMMIT = "39d5faa5b91b450f5d993cc6121edbb64d4a2e44"
 EMPTY_BLOB = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
 
 
@@ -35,6 +34,7 @@ def tracked_blobs(root: Path, commit: str) -> tuple[dict[str, str], dict[str, li
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mage-checkout", type=Path, required=True)
+    parser.add_argument("--project-commit", default="HEAD")
     args = parser.parse_args()
     mage = args.mage_checkout.resolve()
     commit = subprocess.check_output(["git", "-C", str(mage), "rev-parse", "HEAD"], text=True).strip()
@@ -42,7 +42,10 @@ def main() -> None:
         parser.error(f"Mage checkout must be {MAGE_COMMIT}; found {commit}")
 
     project = Path(__file__).resolve().parents[1]
-    ours, _ = tracked_blobs(project, PROJECT_COMMIT)
+    project_commit = subprocess.check_output(
+        ["git", "-C", str(project), "rev-parse", "--verify", f"{args.project_commit}^{{commit}}"],
+        text=True).strip()
+    ours, _ = tracked_blobs(project, project_commit)
     upstream, upstream_by_blob = tracked_blobs(mage, MAGE_COMMIT)
     common_paths = sorted(set(ours) & set(upstream))
     exact = []
@@ -57,7 +60,7 @@ def main() -> None:
         "mage_repository": "https://github.com/mage-ai/mage-ai",
         "mage_tag": "0.9.81",
         "mage_commit": MAGE_COMMIT,
-        "project_commit": PROJECT_COMMIT,
+        "project_commit": project_commit,
         "counts": {
             "project_paths": len(ours),
             "mage_paths": len(upstream),

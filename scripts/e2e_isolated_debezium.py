@@ -28,7 +28,8 @@ def api(path, method='GET', body=None):
                       data=json.dumps(body).encode() if body is not None else None,
                       headers={'Content-Type': 'application/json'})
     with urlopen(request, timeout=15) as response:
-        return json.load(response) if response.status != 204 else None
+        payload = response.read()
+        return json.loads(payload) if payload else None
 
 
 def source_dsn(database):
@@ -169,6 +170,15 @@ def main(tmp):
         snapshot = gold(dsn, expected_gold)
         assert snapshot == gold(dsn, expected_gold)
 
+        # Restart only this disposable connector and its task. The next WAL
+        # event must still arrive; source offsets cannot be inferred from a
+        # RUNNING status alone.
+        api('/connectors/' + connector + '/restart?includeTasks=true&onlyFailed=false', 'POST')
+        wait_for(lambda: api('/connectors/' + connector + '/status')['connector']['state'] == 'RUNNING'
+                 and all(task['state'] == 'RUNNING' for task in
+                         api('/connectors/' + connector + '/status')['tasks']),
+                 'isolated Debezium connector did not restart')
+
         with closing(psycopg2.connect(source_dsn(database))) as db, db, db.cursor() as cursor:
             cursor.execute('ALTER TABLE public.booking_events ADD COLUMN upstream_note text')
             cursor.execute('''INSERT INTO public.booking_events
@@ -206,7 +216,7 @@ def main(tmp):
         run(spark, BROKER, topic, dsn, Path(tmp) / 'replay')
         assert sink_state(dsn, topic)[3] == (7, 7)
         assert snapshot == gold(dsn, expected_gold)
-        print('PASS isolated Debezium snapshot/WAL/schema/replay/quarantine/Gold',
+        print('PASS isolated Debezium snapshot/WAL/connector-restart/schema/replay/quarantine/Gold',
               {'raw':7, 'quarantine':1, 'facts':snapshot['facts'][0],
                'gold':snapshot['gold'][0]}, flush=True)
     finally:

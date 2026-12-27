@@ -73,6 +73,15 @@ production CDC safety or production RTO/RPO.
 
 ## Payload-free schema alert signal, 27 Dec 2026
 
+An isolated follow-up restarted only the disposable Debezium connector and
+task after snapshot and WAL reconciliation. The next incompatible-schema WAL
+event still reached the sink quarantine; checkpoint replay left seven unique
+raw coordinates, one quarantine and unchanged Gold. The end-to-end command
+exited 0. Local log:
+`/tmp/dataforge-isolated-debezium-connector-restart-20261227-rerun.log`.
+This tests connector/task restart on one local Connect worker, not a worker-host
+failure or multi-host offset recovery.
+
 `scripts/cdc_schema_alert.py` scans persisted schema-related quarantine rows
 and emits one structured JSON alert per new source coordinate. Its alert ID is
 stable for downstream deduplication; the event contains topic, partition,

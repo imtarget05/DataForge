@@ -110,4 +110,7 @@ same synthetic Gold fixture: wrong token and product denied, prediction and
 replay stable, missing day rejected. It used a temporary PostgreSQL 16
 container on loopback port 55476 and a test-only URL validator substitution
 to preserve the CI fixture identity guard. The container was removed after
-the drill. The hosted CI result for this change is pending.
+the drill. Hosted [run 52036926313](https://github.com/imtarget05/DataForge/actions/runs/52036926313)
+at `f06abe1` passed the full Python suite, the FastAPI/Gold drill on isolated
+PostgreSQL, Gold/Mage publication, ML lifecycle and browser jobs. Its overall
+result remains failed solely at the enforced Mage dependency `pip-audit` step.

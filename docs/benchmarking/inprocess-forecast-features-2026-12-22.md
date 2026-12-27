@@ -107,3 +107,23 @@ The raw JSON from an independent rerun on the same Python 3.15 runtime is
 165.853 ms and p95 184.199 ms. Peak process RSS was 226,787,328 bytes.
 The variation between runs confirms that this is not a stable service
 throughput or capacity measurement.
+
+## Continuation rerun, 26 Dec 2026 — Python 3.12
+
+Reran the checked-in microbenchmark in the existing Python 3.12.13 environment
+with pandas 2.3.3 and NumPy 2.5.5, using three warmups and 30 measured rounds
+per size. The command was
+`PYTHONPATH=/private/tmp/dataforge-test-bootstrap
+/private/tmp/dataforge-mlflow3-review/bin/python
+scripts/benchmark_forecast_features_inprocess.py`. No service or data source
+was started.
+
+| Input rows | Feature rows | p50 per round | p95 per round | Median input rows/s |
+| ---: | ---: | ---: | ---: | ---: |
+| 10,000 | 9,986 | 37.869 ms | 38.558 ms | 264,070.9 |
+| 50,000 | 49,986 | 147.767 ms | 171.232 ms | 338,370.7 |
+
+Peak process RSS was 221,642,752 bytes (about 211.3 MiB). The 50k run had one
+228.039 ms outlier beyond the nearest-rank p95. This remains a noisy synthetic
+revenue-feature microbenchmark; it does not measure demand inference, API load,
+CDC throughput, concurrency or production capacity. G07/G08 remain partial.

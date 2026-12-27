@@ -9,6 +9,7 @@ from demand_inference import (
     TARGET, TARGET_DEFINITION, demand_serving_features,
     parse_demand_prediction_request, validate_demand_model_manifest,
 )
+from train_demand_forecast import demand_feature_rows, prepare_demand_frame, synthetic_demand_fixture
 
 
 def valid_manifest() -> dict:
@@ -67,6 +68,19 @@ class DemandInferenceTests(unittest.TestCase):
             'day_index': 120, 'day_of_week': 4, 'lag_1': 13,
             'lag_7': 7, 'weekly_delta': 7,
         })
+
+    def test_serving_features_match_training_for_every_synthetic_target_day(self):
+        frame = prepare_demand_frame(synthetic_demand_fixture())
+        training_features = demand_feature_rows(frame)
+        first_observed = frame.date_key.iloc[0]
+
+        for row in training_features.itertuples(index=False):
+            target_index = frame.index[frame.date_key == row.date_key][0]
+            history = frame.ordered_units.iloc[target_index - 14:target_index].tolist()
+            served = demand_serving_features(history, row.date_key, first_observed)
+            expected = {feature: int(getattr(row, feature)) for feature in FEATURES}
+            with self.subTest(target_date=row.date_key.isoformat()):
+                self.assertEqual(served, expected)
 
     def test_promoted_manifest_contract_is_required(self):
         validate_demand_model_manifest(valid_manifest())

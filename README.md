@@ -4,6 +4,8 @@
 
 The [public API and browser evidence](docs/validation/edge-demo-d1.md) verifies late-event reconciliation, replay, persistence, CSV and mobile behavior. The [no-cost hosting decision](docs/NO_COST_HOSTING_DECISION.md) records why this URL is not a deployed Mage/CDC stack.
 
+[Candidate source walkthrough](docs/G12_WALKTHROUGH.md) lists the code paths, tests and debugging exercises required for personal G12 sign-off.
+
 This public source snapshot excludes private history and raw local execution logs. Evidence notes refer to local development revisions. Use only synthetic data and replace example credentials before running services.
 
 DataForge extends Mage OSS for reproducible transport and commerce analytics. Its local extensions cover batch and CDC quality gates, booking-grain facts and currency-safe Gold marts, authenticated BI, forecast tracking/serving/rollback, a versioned booking-history feature endpoint, explainable fraud-risk baseline and declared lineage API. Synthetic data is used; the forecast and fraud flows do not establish production model quality.

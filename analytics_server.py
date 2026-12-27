@@ -503,6 +503,21 @@ def _portfolio_mart_rows(dataset: str, limit: int) -> list[dict]:
         return [dict(zip(names, row)) for row in cursor.fetchall()]
 
 
+def _demand_gold_rows(product_key: int) -> list[tuple[date, int]]:
+    """Read only the latest published daily demand labels for one product."""
+    if not DATABASE_URL:
+        raise RuntimeError('demand_gold_database_unavailable')
+    with closing(psycopg2.connect(DATABASE_URL)) as connection, connection, connection.cursor() as cursor:
+        cursor.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
+        cursor.execute('SELECT set_config(%s, %s, true)',
+                       ('statement_timeout', str(_analytics_query_timeout_ms())))
+        cursor.execute('''SELECT date_key, ordered_units
+                          FROM dataforge_portfolio.current_mart_demand_daily
+                          WHERE product_key=%s ORDER BY date_key DESC LIMIT 14''',
+                       (product_key,))
+        return cursor.fetchall()
+
+
 def _watermark_freshness(latest: datetime | None, now: datetime | None = None) -> dict:
     """Return a conservative freshness result for a timezone-aware watermark."""
     if latest is None:
@@ -1704,6 +1719,22 @@ def _load_verified_demand_model(manifest: dict):
         return model
 
 
+def _predict_demand_units(manifest: dict, target_date: date, history: list[int]) -> float:
+    from demand_inference import demand_serving_features
+    import pandas as pd
+
+    features = demand_serving_features(
+        history, target_date, date.fromisoformat(manifest['first_observed_date']))
+    row = pd.DataFrame([features], columns=manifest['features']).astype(float)
+    predictions = _load_verified_demand_model(manifest).predict(row)
+    if len(predictions) != 1:
+        raise RuntimeError('demand_prediction_shape_invalid')
+    raw_prediction = float(predictions[0])
+    if not math.isfinite(raw_prediction):
+        raise RuntimeError('demand_prediction_value_invalid')
+    return max(0.0, raw_prediction)
+
+
 def application(environ: dict, start_response):
     supplied_request_id = environ.get('HTTP_X_REQUEST_ID', '')
     request_id = (supplied_request_id if isinstance(supplied_request_id, str) and
@@ -2146,6 +2177,59 @@ $('portfolio-dataset').addEventListener('change',loadPortfolio);
         body = json.dumps(audit).encode()
         start_response('200 OK', [('Content-Type', 'application/json'), ('Content-Length', str(len(body))), ('Cache-Control', 'no-store')])
         return [body]
+    if path == '/v1/predict/demand/gold' and environ.get('REQUEST_METHOD') == 'POST':
+        if not _authorized(environ):
+            start_response('401 Unauthorized', [('Content-Type', 'application/json'),
+                                                ('WWW-Authenticate', 'Bearer')])
+            return [b'{"error":"unauthorized"}']
+        try:
+            length = int(environ.get('CONTENT_LENGTH') or '0')
+            if length <= 0 or length > 128:
+                raise ValueError('invalid_body_size')
+            payload = json.loads(environ['wsgi.input'].read(length))
+            if (not isinstance(payload, dict) or set(payload) != {'product_key'} or
+                    type(payload['product_key']) is not int or
+                    not 1 <= payload['product_key'] <= 2147483647):
+                raise ValueError('invalid_product_key')
+            product_key = payload['product_key']
+        except (ValueError, TypeError, json.JSONDecodeError, UnicodeDecodeError):
+            start_response('422 Unprocessable Entity', [('Content-Type', 'application/json'),
+                                                        ('Cache-Control', 'no-store')])
+            return [b'{"error":"invalid_demand_prediction_request"}']
+        try:
+            from demand_inference import parse_gold_demand_rows, validate_demand_model_manifest
+            manifest = json.loads(_demand_manifest_path().read_text())
+            validate_demand_model_manifest(manifest)
+        except Exception:
+            start_response('503 Service Unavailable', [('Content-Type', 'application/json'),
+                                                        ('Cache-Control', 'no-store')])
+            return [b'{"error":"demand_model_unavailable"}']
+        if product_key != manifest['product_key']:
+            start_response('422 Unprocessable Entity', [('Content-Type', 'application/json'),
+                                                        ('Cache-Control', 'no-store')])
+            return [b'{"error":"demand_product_does_not_match_model"}']
+        try:
+            target_date, history_start, history_end, history = parse_gold_demand_rows(
+                _demand_gold_rows(product_key),
+                date.fromisoformat(manifest['last_observed_date']))
+            if history_start < date.fromisoformat(manifest['first_observed_date']):
+                raise ValueError('demand_gold_history_outside_model')
+            prediction = _predict_demand_units(manifest, target_date, history)
+        except Exception:
+            start_response('503 Service Unavailable', [('Content-Type', 'application/json'),
+                                                        ('Cache-Control', 'no-store')])
+            return [b'{"error":"demand_gold_prediction_unavailable"}']
+        body = json.dumps({
+            'prediction_units': prediction, 'product_key': product_key,
+            'target_date': target_date.isoformat(),
+            'history_end_date': history_end.isoformat(), 'data_source': 'gold',
+            'model_name': manifest['model_name'], 'model_version': manifest['model_version'],
+            'feature_version': manifest['feature_version'], 'run_id': manifest['run_id'],
+            'target_definition': manifest['target_definition'],
+        }, allow_nan=False).encode()
+        start_response('200 OK', [('Content-Type', 'application/json'),
+                                  ('Content-Length', str(len(body))), ('Cache-Control', 'no-store')])
+        return [body]
     if path == '/v1/predict/demand' and environ.get('REQUEST_METHOD') == 'POST':
         if not _authorized(environ):
             start_response('401 Unauthorized', [('Content-Type', 'application/json'),
@@ -2170,8 +2254,7 @@ $('portfolio-dataset').addEventListener('change',loadPortfolio);
             return [b'{"error":"demand_model_unavailable"}']
         try:
             manifest = json.loads(manifest_path.read_text())
-            from demand_inference import (demand_serving_features,
-                                          validate_demand_model_manifest)
+            from demand_inference import validate_demand_model_manifest
             validate_demand_model_manifest(manifest)
         except Exception:
             start_response('503 Service Unavailable', [('Content-Type', 'application/json'),
@@ -2184,18 +2267,7 @@ $('portfolio-dataset').addEventListener('change',loadPortfolio);
                                                         ('Cache-Control', 'no-store')])
             return [b'{"error":"demand_history_does_not_match_model"}']
         try:
-            features = demand_serving_features(
-                history, target_date, date.fromisoformat(manifest['first_observed_date']))
-            import pandas as pd
-            row = pd.DataFrame([features], columns=manifest['features']).astype(float)
-            model = _load_verified_demand_model(manifest)
-            predictions = model.predict(row)
-            if len(predictions) != 1:
-                raise RuntimeError('demand_prediction_shape_invalid')
-            raw_prediction = float(predictions[0])
-            if not math.isfinite(raw_prediction):
-                raise RuntimeError('demand_prediction_value_invalid')
-            prediction = max(0.0, raw_prediction)
+            prediction = _predict_demand_units(manifest, target_date, history)
         except Exception:
             start_response('503 Service Unavailable', [('Content-Type', 'application/json'),
                                                         ('Cache-Control', 'no-store')])

@@ -73,3 +73,24 @@ prediction call passed in the same isolated local E2E on the next synthetic
 fixture date, and `/readyz/demand` returned ready after registry identity
 verification. Hosted CI has not covered the serving route or sentinel yet.
 Neither number is a production accuracy claim. DATA-08 remains **PARTIAL**.
+
+## Gold-backed one-day inference, 27 Dec 2026
+
+`POST /v1/predict/demand/gold` accepts an authenticated JSON product key only.
+It reads the 14 latest dates for that product from
+`dataforge_portfolio.current_mart_demand_daily` using a bound SQL parameter,
+read-only transaction and statement timeout. It requires consecutive dates,
+nonnegative integer units, a history end at least as recent as the promoted
+model's last observed date, and the model's product key. The next-day target
+and feature vector are derived on the server. The response names the Gold
+source, history end, target date, model version and run ID; it does not return
+raw history. Invalid or unavailable Gold history returns 503 without a
+prediction. The existing caller-supplied synthetic route remains separate.
+
+A disposable PostgreSQL 16 drill passed authentication denial, product scope,
+Gold query, prediction, stable replay and a missing-day rejection. The Python
+suite passed **489/489** tests and the separate MLflow demand promotion E2E
+still passed. The PostgreSQL drill uses a synthetic view and a stub prediction
+model; the MLflow drill uses the actual registered model with supplied fixture
+history. Hosted CI for the combined change is pending. Neither drill proves
+real-label accuracy, a multi-host service or a public full-stack deployment.

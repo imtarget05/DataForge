@@ -97,7 +97,15 @@ The compose stack is a single-node local demo: it has no broker replication, aut
 
 The lightweight dashboard/API reads `gold_daily_revenue` directly and returns a freshness marker. Revenue requests accept `currency_code=USD|EUR` (default USD); each response and freshness record names the selected currency. Unsupported currencies return a distinct `400 unsupported_currency` response before any database query, and duplicate `start`, `end` or `currency_code` query parameters return `400 duplicate_query_parameter` rather than silently selecting one value. Its responsive view contains date/currency filters, revenue/paid/cancelled/reject KPIs, an SVG trend chart, daily detail, and persisted batch/CDC reject reasons. The authenticated quality endpoint returns counts from `booking_event_rejects` and `cdc_quarantine_events`. The authenticated `/v1/analytics/forecast` endpoint adds the promoted revenue model's baseline/candidate WAPE. Only the repository's deterministic synthetic training fixture contributes point-level holdout rows to the actual-versus-forecast chart; pending candidates stay hidden and custom/database training points are not copied into the dashboard manifest. The chart is explicitly marked synthetic and does not prove demand forecasting or production quality. Start it on loopback with an explicit bearer token:
 
-Every Gold read runs in a read-only repeatable-read transaction with PostgreSQL `statement_timeout` set from `DATAFORGE_ANALYTICS_QUERY_TIMEOUT_MS` (default 5000, valid range 1–60000). Invalid configuration fails closed before database access; a PostgreSQL timeout is returned as a sanitized 503.
+Revenue queries and Gold-backed demand inference use read-only repeatable-read transactions with PostgreSQL `statement_timeout` set from `DATAFORGE_ANALYTICS_QUERY_TIMEOUT_MS` (default 5000, valid range 1–60000). Invalid configuration fails closed before database access; a PostgreSQL timeout is returned as a sanitized 503.
+
+`POST /v1/predict/demand/gold` accepts a bearer token and product key. It reads
+14 consecutive daily labels from the current Gold demand mart, computes the
+next-day feature vector on the server and returns the promoted model's version
+with the prediction. Keep this route and the database private; the public
+Pages demo uses synthetic browser data. See
+[`docs/validation/data-08-demand-model.md`](docs/validation/data-08-demand-model.md)
+for the exact contract and test boundary.
 
 ```sh
 DATAFORGE_DATABASE_URL='postgresql://user:password@127.0.0.1:5432/warehouse' \

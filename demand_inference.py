@@ -75,6 +75,35 @@ def demand_serving_features(history: list[int], target_date: date,
     }
 
 
+def parse_gold_demand_rows(rows: list[tuple[date, int]],
+                           last_observed_date: date) -> tuple[date, date, date, list[int]]:
+    """Validate the 14 most recent Gold dates before one-day prediction."""
+    if len(rows) != 14 or type(last_observed_date) is not date:
+        raise ValueError('demand_gold_history_unavailable')
+    ordered = list(reversed(rows))
+    first = ordered[0][0]
+    if type(first) is not date:
+        raise ValueError('demand_gold_history_invalid')
+    history = []
+    for index, (day, units) in enumerate(ordered):
+        try:
+            expected_day = first + timedelta(days=index)
+        except OverflowError:
+            raise ValueError('demand_gold_history_invalid') from None
+        if (type(day) is not date or day != expected_day or
+                type(units) is not int or units < 0 or units > MAX_INTEGER):
+            raise ValueError('demand_gold_history_invalid')
+        history.append(units)
+    end = ordered[-1][0]
+    if end < last_observed_date:
+        raise ValueError('demand_gold_history_stale')
+    try:
+        target = end + timedelta(days=HORIZON_DAYS)
+    except OverflowError:
+        raise ValueError('demand_gold_history_invalid') from None
+    return target, first, end, history
+
+
 def validate_demand_model_manifest(manifest: object) -> None:
     """Reject promoted manifests whose model, target or temporal contract drifted."""
     if not isinstance(manifest, dict):

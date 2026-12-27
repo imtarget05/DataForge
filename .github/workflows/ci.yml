@@ -119,6 +119,13 @@ jobs:
           daily_forecast_features.py retraining.py train_forecast.py
           train_fraud_model.py
           scripts data_exporters data_loaders infra transformers tests
+      - name: Gold-backed demand API on isolated PostgreSQL
+        if: ${{ always() && steps.install-requirements.outcome == 'success' }}
+        env:
+          DATAFORGE_E2E_GOLD_DATABASE_URL: >-
+            postgresql://fixture:synthetic-ci-only@127.0.0.1:5432/dataforge_gold_ci
+          DATAFORGE_E2E_GOLD_ISOLATED: '1'
+        run: python -m scripts.e2e_demand_gold_ci
       - name: Gold publication and Mage pipeline on isolated PostgreSQL
         if: ${{ always() && steps.install-requirements.outcome == 'success' }}
         timeout-minutes: 10

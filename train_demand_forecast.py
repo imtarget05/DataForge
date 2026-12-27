@@ -21,12 +21,13 @@ from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error, mean_squared_error
 
 from demand_inference import (
-    CUTOFF_POLICY, FEATURES, FEATURE_VERSION, HORIZON_DAYS, MAX_INTEGER,
-    MODEL_NAME, TARGET, TARGET_DEFINITION,
+    CUTOFF_POLICY, FEATURES, FEATURE_HISTORY_DAYS, FEATURE_VERSION,
+    HORIZON_DAYS, MAX_INTEGER, MIN_HISTORY_DAYS, MODEL_NAME,
+    TARGET, TARGET_DEFINITION, TRAINING_FRACTION,
 )
 from train_forecast import wape
 
-MIN_DAYS = 60
+MIN_DAYS = MIN_HISTORY_DAYS
 
 
 def prepare_demand_frame(frame: pd.DataFrame) -> pd.DataFrame:
@@ -80,7 +81,7 @@ def demand_feature_rows(frame: pd.DataFrame) -> pd.DataFrame:
     result['day_of_week'] = [day.weekday() for day in result.date_key]
     result['lag_1'] = result.ordered_units.shift(1)
     result['lag_7'] = result.ordered_units.shift(7)
-    result['lag_14'] = result.ordered_units.shift(14)
+    result['lag_14'] = result.ordered_units.shift(FEATURE_HISTORY_DAYS)
     result['weekly_delta'] = result.lag_7 - result.lag_14
     return result.dropna().reset_index(drop=True)
 
@@ -89,7 +90,7 @@ def evaluate_demand(frame: pd.DataFrame) -> tuple[dict, LinearRegression, pd.Dat
     """Fit on earlier dates and score the later rolling one-step holdout."""
     normalized = prepare_demand_frame(frame)
     featured = demand_feature_rows(normalized)
-    split = int(len(featured) * 0.8)
+    split = int(len(featured) * TRAINING_FRACTION)
     training, holdout = featured.iloc[:split], featured.iloc[split:]
     if training.date_key.max() >= holdout.date_key.min() or len(holdout) < 7:
         raise ValueError('invalid_demand_temporal_split')

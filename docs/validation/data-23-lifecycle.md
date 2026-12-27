@@ -67,3 +67,16 @@ and an empty snapshot root are rejected. The source fixture remained unchanged o
 successful path. No existing artifact store,
 MLflow database, or monitoring database was read or restored; actual
 backup/restore acceptance is not established by this synthetic E2E.
+
+## Current isolated rollback rerun, 27 Dec 2026
+
+`env -u DATAFORGE_DATABASE_URL -u MLFLOW_TRACKING_URI
+PYTHONPATH=/private/tmp/tanpublic.2YCFO83w/DataForge:/private/tmp/dataforge-test-bootstrap
+MLFLOW_DISABLE_AGENT_HINT=1
+/private/tmp/dataforge-demand-serving-venv/bin/python
+scripts/e2e_forecast_rollback.py` exited 0. In temporary local MLflow and
+monitoring state, it promoted two synthetic candidates, rejected an invalid
+digest and unauthorized rollback, detected a broken manifest, then rolled back
+from version 2 to version 1. The output reported ready/prediction recovery,
+`rollback_audit_status=recorded` and `result=PASS`. It did not start an HTTP
+server or contact a warehouse, broker, hosted registry or production cluster.

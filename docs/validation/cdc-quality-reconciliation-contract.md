@@ -140,3 +140,13 @@ snapshot across the two databases, live Debezium replay or production quality.
 ## Current in-process rerun, 26 Dec 2026
 
 `PYTHONPATH=/private/tmp/dataforge-test-bootstrap:/opt/homebrew/lib/python3.15/site-packages MLFLOW_DISABLE_AGENT_HINT=1 python3 -m unittest tests.test_cdc_quality_gate -v` passed **16/16**. These unit tests mock both databases and cover reconciliation, currency, raw/quarantine coordinates, threshold handling and read-only snapshot setup. No source or warehouse database was queried in this rerun; the live quality gate remains unverified against a clean, aligned source/sink pair.
+
+## Full local quality/aggregation unit rerun, 27 Dec 2026
+
+`PYTHONPATH=/private/tmp/dataforge-test-bootstrap MLFLOW_DISABLE_AGENT_HINT=1
+/private/tmp/dataforge-demand-serving-venv/bin/python -m unittest
+tests.test_quality_and_aggregation -q` passed **45/45**. The suite uses
+synthetic Kafka records and mocked PostgreSQL connections for event validation,
+quarantine and CDC aggregation contracts. No broker or database service was
+started; this remains unit evidence and does not replace source-to-sink
+reconciliation against aligned live snapshots.

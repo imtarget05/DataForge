@@ -7,7 +7,8 @@ from unittest.mock import MagicMock, patch
 
 from scripts import e2e_cdc_quality_gate
 from scripts.e2e_cdc_quality_gate import (
-    count_source_sink_mismatches, minimum_quarantine_count, quality_gate_failures,
+    count_ordered_source_sink_mismatches, count_source_sink_mismatches,
+    minimum_quarantine_count, quality_gate_failures,
 )
 
 
@@ -127,6 +128,20 @@ class CdcQualityGateTests(unittest.TestCase):
             'deleted-event': ('booking-2', 'paid', 'USD', 200, instant, True),
         }
         self.assertEqual(count_source_sink_mismatches(source, canonical), 0)
+
+    def test_ordered_reconciliation_streams_missing_events_and_deleted_tombstones(self):
+        instant = '2026-12-20T10:00:00Z'
+        source_events = iter((
+            ('event-a', 'booking-a', 'paid', 'USD', 100, instant),
+            ('event-e', 'booking-e', 'paid', 'USD', 500, instant),
+        ))
+        canonical_events = iter((
+            ('event-a', 'booking-a', 'paid', 'USD', 100, instant, False),
+            ('event-b', 'booking-b', 'paid', 'USD', 200, instant, True),
+            ('event-c', 'booking-c', 'paid', 'USD', 300, instant, False),
+        ))
+        self.assertEqual(count_ordered_source_sink_mismatches(
+            source_events, canonical_events), 2)
 
     def test_currency_mismatch_fails_even_when_other_counts_match(self):
         args = healthy_args()

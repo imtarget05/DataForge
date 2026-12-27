@@ -12,6 +12,9 @@ TARGET = 'ordered_units'
 TARGET_DEFINITION = 'gross_ordered_units_per_product_utc_day'
 HORIZON_DAYS = 1
 CUTOFF_POLICY = 'features_use_complete_days_before_target_date'
+FEATURE_HISTORY_DAYS = 14
+TRAINING_FRACTION = 0.8
+MIN_HISTORY_DAYS = 60
 MAX_INTEGER = 2**63 - 1
 
 
@@ -44,7 +47,7 @@ def parse_demand_prediction_request(
     if target_date != expected_target:
         raise ValueError('demand_horizon_mismatch')
     history = payload['history']
-    if (not isinstance(history, list) or len(history) != 14 or
+    if (not isinstance(history, list) or len(history) != FEATURE_HISTORY_DAYS or
             any(type(value) is not int or value < 0 or value > MAX_INTEGER
                 for value in history)):
         raise ValueError('invalid_demand_history')
@@ -56,7 +59,7 @@ def parse_demand_prediction_request(
 def demand_serving_features(history: list[int], target_date: date,
                             first_observed_date: date) -> dict[str, int]:
     """Build the training-compatible one-step vector from the prior 14 days."""
-    if (not isinstance(history, list) or len(history) != 14 or
+    if (not isinstance(history, list) or len(history) != FEATURE_HISTORY_DAYS or
             any(type(value) is not int or value < 0 or value > MAX_INTEGER
                 for value in history) or
             not isinstance(target_date, date) or
@@ -108,9 +111,13 @@ def validate_demand_model_manifest(manifest: object) -> None:
         first = date.fromisoformat(manifest['first_observed_date'])
         last = date.fromisoformat(manifest['last_observed_date'])
         train_end = date.fromisoformat(manifest['metrics']['train_end'])
+        test_start = date.fromisoformat(manifest['metrics']['test_start'])
+        test_end = date.fromisoformat(manifest['metrics']['test_end'])
         holdout_start = date.fromisoformat(manifest['holdout_start'])
         holdout_end = date.fromisoformat(manifest['holdout_end'])
         metrics = manifest['metrics']
+        train_rows = metrics['train_rows']
+        test_rows = metrics['test_rows']
         baseline = metrics['baseline_wape']
         candidate = metrics['candidate_wape']
     except (KeyError, TypeError, ValueError, OverflowError):
@@ -119,10 +126,26 @@ def validate_demand_model_manifest(manifest: object) -> None:
             (first, manifest['first_observed_date']),
             (last, manifest['last_observed_date']),
             (train_end, metrics['train_end']),
+            (test_start, metrics['test_start']),
+            (test_end, metrics['test_end']),
             (holdout_start, manifest['holdout_start']),
             (holdout_end, manifest['holdout_end']))):
         raise ValueError('demand_model_manifest_invalid')
-    if (first > train_end or train_end + timedelta(days=1) != holdout_start or
+    observed_days = (last - first).days + 1
+    if first > last or observed_days < MIN_HISTORY_DAYS:
+        raise ValueError('demand_model_manifest_invalid')
+    feature_rows = observed_days - FEATURE_HISTORY_DAYS
+    expected_train_rows = int(feature_rows * TRAINING_FRACTION)
+    expected_test_rows = feature_rows - expected_train_rows
+    expected_train_end = first + timedelta(
+        days=FEATURE_HISTORY_DAYS + expected_train_rows - 1)
+    expected_holdout_start = expected_train_end + timedelta(days=1)
+    if (first > train_end or feature_rows < 1 or
+            type(train_rows) is not int or train_rows != expected_train_rows or
+            type(test_rows) is not int or test_rows != expected_test_rows or
+            train_end != expected_train_end or
+            holdout_start != expected_holdout_start or
+            test_start != holdout_start or test_end != holdout_end or
             holdout_end < holdout_start or holdout_end != last or
             type(baseline) not in (int, float) or type(candidate) not in (int, float) or
             not math.isfinite(baseline) or not math.isfinite(candidate) or

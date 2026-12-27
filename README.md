@@ -4,6 +4,7 @@
 
 The [public browser smoke](docs/validation/public-demo-browser.md) verifies late-event reconciliation, replay, CSV and mobile behavior.
 The [no-cost hosting decision](docs/NO_COST_HOSTING_DECISION.md) records why this URL is not yet a full-stack deployment.
+AWS API evaluation is [`NOT_APPLICABLE`](docs/validation/aws-api-evaluation.md): the current application and pipelines have no AWS API call path.
 
 This public source snapshot excludes private history and raw local execution logs. Evidence notes refer to local development revisions. Use only synthetic data and replace example credentials before running services.
 

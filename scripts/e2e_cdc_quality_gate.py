@@ -17,31 +17,61 @@ def minimum_quarantine_count(value: str) -> int:
     return minimum
 
 
-def count_source_sink_mismatches(source_events, canonical_by_id) -> int:
+def _source_matches_canonical(source_event, canonical_event) -> bool:
+    if (canonical_event[6] or source_event[1:5] != canonical_event[1:5]):
+        return False
+    try:
+        return _utc_instant(canonical_event[5]) == _utc_instant(source_event[5])
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+
+def count_ordered_source_sink_mismatches(source_events, canonical_events) -> int:
+    """Compare event streams sorted by event_id using bounded client memory.
+
+    Source rows have six fields and canonical rows have seven, including the
+    event ID at index zero. Both inputs must use the same event_id ordering.
+    Unmatched deleted canonical tombstones are allowed; active rows must match
+    in both directions.
+    """
+    sentinel = object()
+    source_iterator = iter(source_events)
+    canonical_iterator = iter(canonical_events)
+    source_event = next(source_iterator, sentinel)
+    canonical_event = next(canonical_iterator, sentinel)
     mismatches = 0
-    source_event_ids = set()
-    for event_id, booking_id, event_type, currency, amount, event_time in source_events:
-        source_event_ids.add(event_id)
-        canonical = canonical_by_id.get(event_id)
-        if (canonical is None or canonical[5] or
-                canonical[:4] != (booking_id, event_type, currency, amount)):
+
+    while source_event is not sentinel or canonical_event is not sentinel:
+        if source_event is sentinel:
+            if not canonical_event[6]:
+                mismatches += 1
+            canonical_event = next(canonical_iterator, sentinel)
+        elif canonical_event is sentinel:
             mismatches += 1
-            continue
-        try:
-            same_instant = _utc_instant(canonical[4]) == _utc_instant(event_time)
-        except (TypeError, ValueError, OverflowError):
-            same_instant = False
-        if not same_instant:
+            source_event = next(source_iterator, sentinel)
+        elif source_event[0] == canonical_event[0]:
+            if not _source_matches_canonical(source_event, canonical_event):
+                mismatches += 1
+            source_event = next(source_iterator, sentinel)
+            canonical_event = next(canonical_iterator, sentinel)
+        elif source_event[0] < canonical_event[0]:
             mismatches += 1
-    # Reconcile both directions. A matching source count and currency summary
-    # can still hide a missing source event replaced by an unrelated active
-    # canonical row at the same grain. Deleted canonical tombstones are valid
-    # evidence of source deletes and therefore are not unexpected active rows.
-    mismatches += sum(
-        1 for event_id, canonical in canonical_by_id.items()
-        if event_id not in source_event_ids and not canonical[5]
-    )
+            source_event = next(source_iterator, sentinel)
+        else:
+            if not canonical_event[6]:
+                mismatches += 1
+            canonical_event = next(canonical_iterator, sentinel)
     return mismatches
+
+
+def count_source_sink_mismatches(source_events, canonical_by_id) -> int:
+    """Compatibility helper for unit fixtures represented as a mapping."""
+    ordered_source = sorted(source_events, key=lambda event: event[0])
+    ordered_canonical = (
+        (event_id, *canonical)
+        for event_id, canonical in sorted(canonical_by_id.items())
+    )
+    return count_ordered_source_sink_mismatches(ordered_source, ordered_canonical)
 
 
 def _utc_instant(value):
@@ -98,9 +128,11 @@ def main() -> int:
         minimum_quarantines = minimum_quarantine_count(os.getenv('DATAFORGE_MIN_QUARANTINES', '1'))
     except ValueError as error:
         raise SystemExit(str(error)) from None
-    with psycopg2.connect(url) as connection:
-        connection.set_session(isolation_level='REPEATABLE READ', readonly=True)
-        with connection.cursor() as cursor:
+    with psycopg2.connect(url) as warehouse_connection, \
+            psycopg2.connect(source_url) as source_connection:
+        warehouse_connection.set_session(isolation_level='REPEATABLE READ', readonly=True)
+        source_connection.set_session(isolation_level='REPEATABLE READ', readonly=True)
+        with warehouse_connection.cursor() as cursor:
             cursor.execute('''
                 SELECT count(*) FILTER (WHERE NOT is_deleted),
                        count(*) FILTER (WHERE is_deleted),
@@ -131,21 +163,30 @@ def main() -> int:
             orphan_quarantine_rows = cursor.fetchone()[0]
             cursor.execute('SELECT reason, count(*) FROM cdc_quarantine_events GROUP BY reason ORDER BY reason')
             reasons = dict(cursor.fetchall())
-            cursor.execute('''SELECT event_id,booking_id,event_type,currency_code,amount_cents,event_time,is_deleted
-                                FROM canonical_booking_events''')
-            canonical_by_id = {row[0]: row[1:] for row in cursor.fetchall()}
-    with psycopg2.connect(source_url) as connection:
-        connection.set_session(isolation_level='REPEATABLE READ', readonly=True)
-        with connection.cursor() as cursor:
+            cursor.execute('SELECT count(*), count(DISTINCT event_id) FROM public.booking_events')
+            # Source queries run on their own connection below.
+        with source_connection.cursor() as cursor:
+            source = cursor.fetchone()
+            # The count query is intentionally issued in this source snapshot.
             cursor.execute('SELECT count(*), count(DISTINCT event_id) FROM public.booking_events')
             source = cursor.fetchone()
-            cursor.execute('''SELECT event_id,booking_id,event_type,currency_code,amount_cents,event_time
-                                FROM public.booking_events''')
-            source_events = cursor.fetchall()
             cursor.execute('''SELECT currency_code,count(*),count(DISTINCT event_id)
                                 FROM public.booking_events GROUP BY currency_code ORDER BY currency_code''')
             source_by_currency = {row[0]: (row[1], row[2]) for row in cursor.fetchall()}
-    missing_or_mismatched_source_events = count_source_sink_mismatches(source_events, canonical_by_id)
+        with warehouse_connection.cursor(name='dataforge_cdc_canonical_events') as canonical_cursor, \
+                source_connection.cursor(name='dataforge_cdc_source_events') as source_cursor:
+            canonical_cursor.itersize = 1000
+            source_cursor.itersize = 1000
+            canonical_cursor.execute('''SELECT event_id,booking_id,event_type,currency_code,
+                                               amount_cents,event_time,is_deleted
+                                          FROM canonical_booking_events
+                                         ORDER BY event_id COLLATE "C"''')
+            source_cursor.execute('''SELECT event_id,booking_id,event_type,currency_code,
+                                            amount_cents,event_time
+                                       FROM public.booking_events
+                                      ORDER BY event_id COLLATE "C"''')
+            missing_or_mismatched_source_events = count_ordered_source_sink_mismatches(
+                source_cursor, canonical_cursor)
     result = {
         'result': 'PASS', 'source_event_rows': source[0], 'source_unique_event_ids': source[1],
         'sink_active_events': sink[0], 'sink_deleted_tombstones': sink[1], 'sink_unique_active_event_ids': sink[2],

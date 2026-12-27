@@ -120,6 +120,18 @@ not a public deployment or connection to real CommerceX data. The workflow
 as a whole remains red: `pip-audit` found 266 known vulnerabilities in 12
 packages of the pinned Mage dependency chain.
 
+## Local portfolio builder CLI rerun, 27 Dec 2026
+
+Ran `scripts/build_portfolio_marts.py --output-dir <temporary-directory>`
+with the checked-in synthetic order-line and inventory fixtures. It exited 0
+and wrote all nine expected CSV outputs: `dim_customer` (3 rows), `dim_date`
+(16), `dim_product` (2), `dim_warehouse` (2), `fact_sales_order_line` (6),
+`mart_customer_analytics` (4), `mart_demand_daily` (22),
+`mart_inventory_snapshot` (4), and `mart_sales_performance` (6). The temporary
+directory was removed on exit. This verifies the documented local CLI and
+fixture output shape; it does not add real-source, Mage/PostgreSQL, or deployed
+BI evidence.
+
 ## Remaining acceptance boundary
 
 DATA-06 remains **PARTIAL**: hosted CI verified synthetic publication through

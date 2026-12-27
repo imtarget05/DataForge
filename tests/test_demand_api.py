@@ -91,6 +91,20 @@ class DemandApiTests(unittest.TestCase):
         self.assertEqual(status, '503 Service Unavailable')
         self.assertEqual(body, {'error': 'demand_model_unavailable'})
 
+    def test_short_history_manifest_fails_closed_before_registry_access(self):
+        manifest = valid_manifest()
+        manifest['first_observed_date'] = '2026-03-03'
+        self.write_manifest(manifest)
+        with patch('analytics_server.TOKEN', 'synthetic-token'), \
+                patch.dict('os.environ', {'DATAFORGE_ARTIFACTS_DIR': self.temporary.name}), \
+                patch('mlflow.set_tracking_uri') as set_tracking_uri, \
+                patch('mlflow.tracking.MlflowClient') as client_factory:
+            status, body = call_demand(request())
+        self.assertEqual(status, '503 Service Unavailable')
+        self.assertEqual(body, {'error': 'demand_model_unavailable'})
+        set_tracking_uri.assert_not_called()
+        client_factory.assert_not_called()
+
     def test_readiness_requires_and_loads_a_promoted_demand_model(self):
         with patch.dict('os.environ', {'DATAFORGE_ARTIFACTS_DIR': self.temporary.name}), \
                 patch('analytics_server._load_verified_demand_model') as load_model:

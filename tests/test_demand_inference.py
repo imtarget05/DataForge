@@ -9,6 +9,9 @@ from demand_inference import (
     TARGET, TARGET_DEFINITION, demand_serving_features,
     parse_demand_prediction_request, validate_demand_model_manifest,
 )
+from train_demand_forecast import (
+    demand_feature_rows, prepare_demand_frame, synthetic_demand_fixture,
+)
 
 
 def valid_manifest() -> dict:
@@ -22,8 +25,9 @@ def valid_manifest() -> dict:
         'horizon_days': HORIZON_DAYS, 'cutoff_policy': CUTOFF_POLICY,
         'first_observed_date': '2026-01-01', 'last_observed_date': '2026-04-30',
         'holdout_start': '2026-04-09', 'holdout_end': '2026-04-30',
-        'metrics': {'train_end': '2026-04-08', 'baseline_wape': 0.03,
-                    'candidate_wape': 0.01},
+        'metrics': {'train_end': '2026-04-08', 'test_start': '2026-04-09',
+                    'test_end': '2026-04-30', 'train_rows': 84, 'test_rows': 22,
+                    'baseline_wape': 0.03, 'candidate_wape': 0.01},
     }
 
 
@@ -68,8 +72,45 @@ class DemandInferenceTests(unittest.TestCase):
             'lag_7': 7, 'weekly_delta': 7,
         })
 
+    def test_serving_features_match_training_for_every_synthetic_target_day(self):
+        frame = prepare_demand_frame(synthetic_demand_fixture())
+        training_features = demand_feature_rows(frame)
+        first_observed = frame.date_key.iloc[0]
+
+        for row in training_features.itertuples(index=False):
+            target_index = frame.index[frame.date_key == row.date_key][0]
+            history = frame.ordered_units.iloc[target_index - 14:target_index].tolist()
+            served = demand_serving_features(history, row.date_key, first_observed)
+            expected = {feature: int(getattr(row, feature)) for feature in FEATURES}
+            with self.subTest(target_date=row.date_key.isoformat()):
+                self.assertEqual(served, expected)
+
     def test_promoted_manifest_contract_is_required(self):
         validate_demand_model_manifest(valid_manifest())
+
+    def test_promoted_manifest_requires_minimum_training_history(self):
+        manifest = valid_manifest()
+        manifest['first_observed_date'] = '2026-03-03'
+        with self.assertRaisesRegex(ValueError, 'demand_model_manifest_invalid'):
+            validate_demand_model_manifest(manifest)
+        manifest['first_observed_date'] = '2026-03-02'
+        manifest['metrics'].update({
+            'train_end': '2026-04-20', 'test_start': '2026-04-21',
+            'train_rows': 36, 'test_rows': 10,
+        })
+        manifest['holdout_start'] = '2026-04-21'
+        validate_demand_model_manifest(manifest)
+
+    def test_manifest_rejects_split_metrics_inconsistent_with_training_history(self):
+        manifest = valid_manifest()
+        manifest['first_observed_date'] = '2026-03-02'
+        manifest['holdout_start'] = '2026-04-21'
+        manifest['metrics'].update({
+            'train_end': '2026-04-20', 'test_start': '2026-04-21',
+            'train_rows': 84, 'test_rows': 22,
+        })
+        with self.assertRaisesRegex(ValueError, 'demand_model_manifest_invalid'):
+            validate_demand_model_manifest(manifest)
 
     def test_manifest_rejects_unpromoted_wrong_target_identity_and_temporal_state(self):
         mutations = (

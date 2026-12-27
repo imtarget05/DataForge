@@ -214,3 +214,24 @@ delete retry runs plus four waiting writers with three commits and one
 rollback. Its strict dependency audit failed, so the job and full workflow
 remain **failure**. This is completed hosted evidence for those tests, not a
 clean security gate, production scheduler run or end-to-end CDC recovery.
+
+## Local continuation recheck, 27 Dec 2026
+
+The current curated Python 3.12 contract selection passed **268/268** tests,
+including CDC quality, workflow contracts, model promotion, and the demand
+candidate/serving suites. `actionlint .github/workflows/ci.yml`,
+`yamllint -s .github/workflows/ci.yml`, and `git diff --check` exited 0. The
+workflow was not changed or triggered. This local check does not resolve the
+strict Mage dependency advisories or provide hosted-runner evidence; G06
+remains open.
+
+## Full local unittest discovery, 27 Dec 2026
+
+The complete `python -m unittest discover -s tests -q` run passed **488/488**
+with the already-installed `/private/tmp/dataforge-demand-serving-venv`
+(Python 3.12.13); no package was installed. The run environment explicitly
+unset database, source, CDC sink and MLflow tracking URLs. This covers all 48
+checked-in unittest modules, including the current demand manifest and API
+guards. No Docker or hosted CI command was run. Full local unit discovery does
+not close G06's Mage advisory findings or establish real-source, deployed
+warehouse, production capacity, or production recovery acceptance.

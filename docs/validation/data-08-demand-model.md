@@ -12,7 +12,9 @@ and mixed products. Features use earlier complete days only: day index, day of
 week, lag 1, lag 7 and weekly delta. It scores a rolling **one-day-ahead**
 chronological holdout against a seasonal lag-7 baseline. Each later holdout
 prediction may use labels observed on earlier holdout dates; the result is not
-a multi-day forecast from one frozen origin.
+a multi-day forecast from one frozen origin. The promoted-manifest validator
+also enforces the trainer's minimum 60-day observed-history window, rejecting
+59 days and accepting the 60-day boundary.
 
 In an isolated MLflow environment:
 
@@ -55,8 +57,16 @@ promoted model is unavailable. Its feature vector follows the training lag-1,
 lag-7, weekly-delta and day-index contract. `/readyz/demand` loads and verifies
 the promoted model before reporting ready. Model loading shares the promotion
 lock and rechecks the manifest before registry access. Demand request, feature
-and API tests passed **26/26** with synthetic manifests/models. No service was
-started.
+and API tests passed **30/30** with synthetic manifests/models. The tests check
+the 59/60-day boundary, train/test row counts and holdout dates against the
+80/20 split, reject a short-history API request before registry access, and
+compare every eligible target date in the deterministic 120-day fixture
+against the training feature builder. No service was started.
+The isolated demand-serving microbenchmark and its scope limits are recorded
+in the [in-process benchmark note](../benchmarking/demand-serving-inprocess-2026-12-26.md).
+The promotion E2E was rerun locally on 27 Dec 2026 and passed synthetic
+approval, digest, stale-alias, serving, readiness and revenue-manifest
+isolation checks.
 
 Hosted [run 51949610990](https://github.com/imtarget05/DataForge/actions/runs/51949610990)
 verified the candidate drill: baseline WAPE 3.00%, candidate WAPE 0.45% on the

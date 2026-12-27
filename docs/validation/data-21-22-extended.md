@@ -54,3 +54,26 @@ The first attempt exposed a harness bug: it defaulted to the warehouse URL
 for its own SQL checks but did not pass that URL to Mage. A second attempt
 exposed a missing project import path for `gold_publication`. The harness now
 passes both values to the Mage subprocess; the final run returned `PASS`.
+
+## CDC-to-Gold child resource recheck, 27 Dec 2026
+
+The same local script now records `RUSAGE_CHILDREN` CPU time and largest child
+RSS for the measured consumer and Mage subprocesses. A fresh run against the
+healthy loopback PostgreSQL/Kafka/Debezium stack passed all five sequential
+20-event bursts: 100 canonical events and 100 matching Gold facts. The
+commit-to-Gold latencies were 6278.242, 3679.835, 3451.186, 3994.054 and
+3913.908 ms (p50 3913.908 ms; p95/p99 6278.242 ms). The measured child
+processes used 19.830 s user CPU and 3.663 s system CPU in total; the largest
+single child RSS was 298,893,312 bytes. The script completed its synthetic
+source deletion and downstream tombstone cleanup.
+
+The repeated run is saved as
+[`../benchmarking/cdc-gold-child-resources-2026-12-27.json`](../benchmarking/cdc-gold-child-resources-2026-12-27.json):
+100/100 matching facts, p50 3585.890 ms, p95/p99 4613.173 ms, 20.762 s user
+CPU, 2.920 s system CPU, and largest child RSS 298,500,096 bytes.
+
+This is an in-place measurement of the current DataForge path, not a matched
+upstream comparison. Child CPU excludes the Python coordinator, PostgreSQL,
+Kafka and Debezium containers; the RSS value is the largest child, not the
+combined stack peak. The workload is small, sequential and on one host, so
+G07 capacity/cost and the production freshness SLA remain open.

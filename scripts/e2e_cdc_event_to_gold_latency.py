@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import os
+import platform
+import resource
 import statistics
 import subprocess
 import sys
@@ -49,6 +51,13 @@ def percentile(values: list[float], fraction: float) -> float:
     return round(ordered[min(len(ordered) - 1, max(0, int((len(ordered) - 1) * fraction + 0.999999)))], 3)
 
 
+def child_resources() -> tuple[float, float, int]:
+    """CPU time and largest child RSS; excludes PostgreSQL/Kafka containers."""
+    usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+    rss = usage.ru_maxrss if platform.system() == 'Darwin' else usage.ru_maxrss * 1024
+    return usage.ru_utime, usage.ru_stime, int(rss)
+
+
 def main() -> int:
     count = int(os.getenv('DATAFORGE_LATENCY_EVENT_COUNT', '20'))
     rounds = int(os.getenv('DATAFORGE_LATENCY_ROUNDS', '5'))
@@ -64,6 +73,7 @@ def main() -> int:
         # Debezium emits a second Kafka tombstone record after each delete.
         # Drain any previous E2E cleanup backlog before starting the timed window.
         drain_consumer()
+        cpu_before = child_resources()
         all_valid = True
         for round_number in range(rounds):
             batch = [(f'latency-{batch_id}-{round_number:02d}-{i:03d}',
@@ -101,6 +111,7 @@ def main() -> int:
                                 'canonical_events': canonical_events,
                                 'observed_unique_facts': observed_bookings, 'matched_facts': matched_facts,
                                 'gold_paid_bookings': gold[0] if gold else None})
+        cpu_after = child_resources()
         result = {'result': 'PASS' if all_valid else 'FAIL',
                   'workload': f'{rounds} sequential single-transaction bursts, {count} CDC events each, one complete Gold rebuild per burst',
                   'rounds': rounds, 'events_per_round': count, 'total_source_events': len(events),
@@ -108,6 +119,10 @@ def main() -> int:
                   'round_p50_ms': percentile(batch_latencies, .50),
                   'round_p95_ms': percentile(batch_latencies, .95),
                   'round_p99_ms': percentile(batch_latencies, .99),
+                  'consumer_and_mage_child_user_cpu_s': round(cpu_after[0] - cpu_before[0], 3),
+                  'consumer_and_mage_child_system_cpu_s': round(cpu_after[1] - cpu_before[1], 3),
+                  'largest_consumer_or_mage_child_rss_bytes': cpu_after[2],
+                  'resource_scope': 'child processes only; excludes PostgreSQL, Kafka, Debezium and cleanup',
                   'round_validations': validations,
                   'all_rounds_reconciled_to_gold': bool(all_valid)}
         print(json.dumps(result))

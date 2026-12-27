@@ -13,17 +13,19 @@ from pathlib import Path
 
 
 MAGE_COMMIT = "06ace39fc2db6726a02bb09b342042f30e05a559"
+PROJECT_COMMIT = "39d5faa5b91b450f5d993cc6121edbb64d4a2e44"
+EMPTY_BLOB = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
 
 
-def tracked_blobs(root: Path) -> tuple[dict[str, str], dict[str, list[str]]]:
-    rows = subprocess.check_output(["git", "-C", str(root), "ls-files", "-s", "-z"])
+def tracked_blobs(root: Path, commit: str) -> tuple[dict[str, str], dict[str, list[str]]]:
+    rows = subprocess.check_output(["git", "-C", str(root), "ls-tree", "-r", "-z", commit])
     by_path = {}
     by_blob = defaultdict(list)
     for row in rows.split(b"\0"):
         if not row:
             continue
         metadata, raw_path = row.split(b"\t", 1)
-        blob = metadata.split()[1].decode("ascii")
+        blob = metadata.split()[2].decode("ascii")
         path = raw_path.decode("utf-8")
         by_path[path] = blob
         by_blob[blob].append(path)
@@ -40,14 +42,14 @@ def main() -> None:
         parser.error(f"Mage checkout must be {MAGE_COMMIT}; found {commit}")
 
     project = Path(__file__).resolve().parents[1]
-    ours, _ = tracked_blobs(project)
-    upstream, upstream_by_blob = tracked_blobs(mage)
+    ours, _ = tracked_blobs(project, PROJECT_COMMIT)
+    upstream, upstream_by_blob = tracked_blobs(mage, MAGE_COMMIT)
     common_paths = sorted(set(ours) & set(upstream))
     exact = []
     empty_matches = []
     for path, blob in sorted(ours.items()):
         if blob in upstream_by_blob:
-            if (project / path).stat().st_size == 0:
+            if blob == EMPTY_BLOB:
                 empty_matches.append(path)
                 continue
             exact.append({"project_path": path, "mage_paths": sorted(upstream_by_blob[blob]), "git_blob": blob})
@@ -55,6 +57,7 @@ def main() -> None:
         "mage_repository": "https://github.com/mage-ai/mage-ai",
         "mage_tag": "0.9.81",
         "mage_commit": MAGE_COMMIT,
+        "project_commit": PROJECT_COMMIT,
         "counts": {
             "project_paths": len(ours),
             "mage_paths": len(upstream),

@@ -61,6 +61,7 @@
   "mage_commit": "06ace39fc2db6726a02bb09b342042f30e05a559",
   "mage_repository": "https://github.com/mage-ai/mage-ai",
   "mage_tag": "0.9.81",
+  "project_commit": "39d5faa5b91b450f5d993cc6121edbb64d4a2e44",
   "same_path_differences": [
     ".gitignore",
     "README.md",

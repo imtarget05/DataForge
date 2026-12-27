@@ -1,10 +1,12 @@
 """Fresh Debezium WAL and Spark replay in disposable source/sink resources."""
 import json
+import io
 import os
 import tempfile
 import time
 import uuid
 from contextlib import closing
+from contextlib import redirect_stdout
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -13,6 +15,7 @@ import psycopg2
 from kafka.admin import KafkaAdminClient
 
 from scripts.cdc_consumer import ensure_quarantine_schema
+from scripts.cdc_schema_alert import emit_pending
 from scripts.e2e_gold_fastapi import setting
 from scripts.e2e_spark_cdc import BROKER, gold
 from scripts.spark_cdc import run, session
@@ -182,6 +185,24 @@ def main(tmp):
         with closing(psycopg2.connect(dsn)) as db, db.cursor() as cursor:
             cursor.execute('SELECT reason FROM cdc_quarantine_events')
             assert cursor.fetchall() == [('additional_properties_not_allowed',)]
+        def failed_output(*_args, **_kwargs):
+            raise RuntimeError('synthetic_log_sink_failure')
+
+        try:
+            emit_pending(dsn, output=failed_output)
+        except RuntimeError as error:
+            assert str(error) == 'synthetic_log_sink_failure'
+        else:
+            raise AssertionError('alert sink failure was not propagated')
+        alerts = io.StringIO()
+        with redirect_stdout(alerts):
+            assert emit_pending(dsn) == 1
+            assert emit_pending(dsn) == 0
+        event = json.loads(alerts.getvalue().strip())
+        assert event['alert'] == 'cdc_schema_incompatible'
+        assert event['reason'] == 'additional_properties_not_allowed'
+        assert len(event['alert_id']) == 64
+        assert 'payload' not in event
         run(spark, BROKER, topic, dsn, Path(tmp) / 'replay')
         assert sink_state(dsn, topic)[3] == (7, 7)
         assert snapshot == gold(dsn, expected_gold)

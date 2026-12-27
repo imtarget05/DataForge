@@ -29,7 +29,10 @@ The [isolated Debezium drill](docs/validation/data-20-debezium.md) creates a
 disposable synthetic source database and connector, checks fresh snapshot/WAL
 delivery through Spark, and verifies checkpoint replay and Mage Gold without
 reading the shared source history. An unexpected source column is quarantined
-while published Gold remains unchanged.
+while published Gold remains unchanged. A private
+[`cdc_schema_alert.py`](scripts/cdc_schema_alert.py) one-shot monitor emits a
+payload-free, retryable alert for new schema quarantine coordinates; external
+on-call routing is not configured.
 
 ## Local run
 

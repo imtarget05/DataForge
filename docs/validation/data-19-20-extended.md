@@ -20,7 +20,9 @@ its page. The retained-topic result below remains historical.
 - A fresh disposable DATA-20 source on 27 Dec verified snapshot, source-schema
   v1/v2 transition, positive WAL LSNs, tombstone, replay idempotence and
   repeatable Mage Gold without reading the pre-existing source topic. A second
-  run quarantined an unexpected source column without changing Gold.
+  run quarantined an unexpected source column without changing Gold; a local
+  one-shot monitor emitted a payload-free alert and retried after a simulated
+  log-sink failure.
 - The Spark run contract also has mock-only tests for earliest offsets,
   fail-on-data-loss, bounded available-now offsets, partition ordering and
   withholding the batch marker after a sink failure. These tests do not run
@@ -33,8 +35,8 @@ its page. The retained-topic result below remains historical.
   a broader late-event matrix, production-like throughput, concurrent workers
   and repeated independent multi-partition JVM restart evidence.
 - DATA-20 does not cover every compatible/incompatible source-schema change.
-  Removed-column, non-null default, incompatible type-change alerting and
-  broader partition/recovery cases remain open. Fresh independent source
-  provenance is now covered for the bounded fixture.
+  Removed-column, non-null default, incompatible type-change alert delivery to
+  an external receiver and broader partition/recovery cases remain open. Fresh
+  independent source provenance is now covered for the bounded fixture.
 - The current DATA-19 runs are bounded synthetic evidence, not production
   RTO/RPO or production source-safety evidence.

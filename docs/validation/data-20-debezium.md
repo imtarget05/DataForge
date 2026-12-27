@@ -70,3 +70,24 @@ fresh synthetic WAL provenance, bounded replay and rejection of one unexpected
 source column on one local connector and partition. It does not prove alert
 delivery for incompatible schemas, multi-host recovery,
 production CDC safety or production RTO/RPO.
+
+## Payload-free schema alert signal, 27 Dec 2026
+
+`scripts/cdc_schema_alert.py` scans persisted schema-related quarantine rows
+and emits one structured JSON alert per new source coordinate. Its alert ID is
+stable for downstream deduplication; the event contains topic, partition,
+offset and reason, never the row payload. It records a delivery marker only
+after the output sink accepts the line. If output fails, the event is still
+pending for retry. A second normal run emits no duplicate. The process exits
+with status 2 when it emits at least one alert, so a scheduler can flag the
+condition. Set `DATAFORGE_DATABASE_URL` to the private warehouse DSN when
+running this one-shot monitor. Keep its stdout in the protected log pipeline.
+
+The isolated Debezium E2E injected an output-sink failure, retried, checked
+the alert ID/reason and payload exclusion, verified no second emission, then
+replayed Kafka and confirmed Gold stayed unchanged. It exited 0 and cleaned
+all temporary resources. Local log:
+`/tmp/dataforge-isolated-debezium-20261227-alert.log`, SHA-256
+`44658ceae7971097431f665434b2a64e4c6a2d15457cf6c6855ec87cb2291080`.
+This proves structured local signal and retry behavior; no external alert
+receiver, on-call routing or timed scheduler was tested.

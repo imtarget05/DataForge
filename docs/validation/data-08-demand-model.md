@@ -94,3 +94,10 @@ still passed. The PostgreSQL drill uses a synthetic view and a stub prediction
 model; the MLflow drill uses the actual registered model with supplied fixture
 history. Hosted CI for the combined change is pending. Neither drill proves
 real-label accuracy, a multi-host service or a public full-stack deployment.
+
+Hosted [run 52035564483](https://github.com/imtarget05/DataForge/actions/runs/52035564483)
+for `a74da5d` passed **489/489** Python tests, the new Gold-backed demand API
+drill against disposable PostgreSQL, Mage Gold and portfolio mart publication,
+ML lifecycle and the public browser demo. The workflow result remains failed
+only at the enforced dependency audit. The Gold drill used synthetic rows and
+a stub prediction model; real labels and hosted full-stack service remain open.

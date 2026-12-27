@@ -1,8 +1,8 @@
 # DATA-19/20 extended acceptance status
 
 This supplements the bounded local evidence in [DATA-19](data-19-spark.md) and
-[DATA-20](data-20-debezium.md). DATA-19 was rerun on an isolated local
-Spark/Kafka/PostgreSQL fixture on 27 Dec 2026; see its page for the current
+[DATA-20](data-20-debezium.md). DATA-19 was rerun on isolated local
+Spark/Kafka/PostgreSQL fixtures on 27 Dec 2026; see its page for the current
 result. The DATA-20 Debezium result below remains historical.
 
 ## Verified on the recorded single-partition fixtures
@@ -23,13 +23,13 @@ result. The DATA-20 Debezium result below remains historical.
 
 ## Still open
 
-- DATA-19 does not have the full one-day/seven-day/multiple-late-event matrix,
-  multi-partition scale, production-like throughput, or repeated independent
-  JVM restart evidence. Currency remains part of the aggregate grain; the
-  historical fixture is not broad mixed-currency acceptance.
+- DATA-19 now has one bounded four-partition USD/EUR run with one-day and
+  seven-day corrections, delete and cross-partition ambiguity. It still lacks
+  a broader late-event matrix, production-like throughput, concurrent workers
+  and repeated independent multi-partition JVM restart evidence.
 - DATA-20 does not cover every compatible/incompatible source-schema change.
   Removed-column, non-null default, incompatible type-change alerting, fresh
   independent source provenance and broader partition/recovery cases remain
   open.
-- The current DATA-19 run is single-partition synthetic evidence, not
-  production RTO/RPO or source-safety evidence. DATA-20 was not rerun here.
+- The current DATA-19 runs are bounded synthetic evidence, not production
+  RTO/RPO or source-safety evidence. DATA-20 was not rerun here.

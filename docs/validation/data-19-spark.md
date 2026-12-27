@@ -57,5 +57,27 @@ log is `/tmp/dataforge-spark-current-20261227-rerun.log` (SHA-256
 `0965ea8b06e5a74b58ca945af235babb5ca4c69c8c7448876e40090ab6f60c72`);
 it is not published because third-party logs may contain local runtime paths.
 After exit, Kafka had zero `spark_` topics and PostgreSQL had zero `spark_`
-schemas. This is current single-partition synthetic evidence, not the open
-multi-partition, mixed-currency, throughput or production recovery gates.
+schemas. That run established only single-partition synthetic correctness;
+the separate four-partition check follows below.
+
+## Four-partition mixed-currency parity, 27 Dec 2026
+
+`scripts/e2e_spark_multipartition.py` created a unique four-partition Kafka
+topic and isolated batch/stream PostgreSQL schemas, then published 4,000 v2
+USD/EUR paid events explicitly across all four partitions. The available-now
+stream processed those events, then processed a second wave with a seven-day
+late USD correction, one-day late EUR correction, delete, cross-partition
+event-key movement, keyed tombstone and malformed JSON. The batch path read
+the complete topic. Both paths had 4,006 raw coordinates and quarantined the
+malformed JSON and ambiguous cross-partition event. SQL verified the four
+source-partition counts, quarantine reasons and exact canonical totals.
+
+The same Mage mart pipeline produced 3,999 facts and four Gold groups for each
+path, and repeated stream Gold publication was stable. Fact fingerprint:
+`92de35e9f3a0f836b5036401c009cabf`; Gold fingerprint:
+`3071a3267c1ce6f40f9d7ac762560659`. The command exited 0; local raw log
+`/tmp/dataforge-spark-multi-20261227.log` has SHA-256
+`a48ffc010926be455a6a39358198da16713aed29715fe6e4852d55e076f08512`.
+Post-run checks found no remaining `spark_multi_` topic or schema. This proves
+bounded four-partition correctness, not production throughput, concurrent
+workers, a multi-partition JVM crash, or external-source recovery.

@@ -18,6 +18,13 @@ BI dashboard exposes those current views when published. The pipeline is
 verified with synthetic fixtures; it is not connected to real CommerceX
 order-line data.
 
+The [Spark CDC parity drill](docs/validation/data-19-spark.md) exercises the
+private Kafka/PostgreSQL path separately from the public D1 demo. A current
+four-partition synthetic run reconciled USD/EUR late updates, delete,
+tombstone, malformed JSON and cross-partition ambiguity through batch,
+available-now stream and Mage Gold. It is a correctness fixture, not a
+production throughput claim.
+
 ## Local run
 
 Requires Python 3.12 and Mage AI 0.9.81:

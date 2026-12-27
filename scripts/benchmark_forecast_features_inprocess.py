@@ -51,19 +51,26 @@ def _measure(size: int, rounds: int, warmup_rounds: int) -> dict:
         validated = _prepare_forecast_frame(frame)
         feature_rows(validated)
     samples_ms = []
+    cpu_samples_ms = []
     output_rows = 0
     for _ in range(rounds):
         started = time.perf_counter()
+        cpu_started = time.process_time()
         validated = _prepare_forecast_frame(frame)
         features = feature_rows(validated)
+        cpu_samples_ms.append((time.process_time() - cpu_started) * 1000)
         samples_ms.append((time.perf_counter() - started) * 1000)
         output_rows = len(features)
     if output_rows != size - 14:
         raise RuntimeError('forecast_feature_row_count_mismatch')
+    cpu_summary = _summarize(cpu_samples_ms, size)
     return {
         'input_rows': size,
         'output_rows': output_rows,
         **_summarize(samples_ms, size),
+        'cpu_p50_ms': cpu_summary['p50_ms'],
+        'cpu_p95_ms': cpu_summary['p95_ms'],
+        'cpu_to_wall_ratio': round(sum(cpu_samples_ms) / sum(samples_ms), 3),
     }
 
 

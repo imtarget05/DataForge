@@ -1392,6 +1392,9 @@ declarations/exports, and `.venv` is ignored by Git.
   broker, MLflow, HTTP, container overhead and cold-start cost. No matched
   upstream baseline, CPU profile or cost comparison was collected, so G07
   remains partial.
+  A later [CPU-time follow-up](g07-forecast-feature-cpu-20261227.md) records
+  process CPU time on the same synthetic feature workload; matched upstream
+  and production capacity comparisons remain open.
 - G09 workflow action pinning: `.github/workflows/ci.yml` now references
   actions/checkout v4.2.2 at `11bd71901bbe5b1630ceea73d27597364c9af683`,
   actions/setup-python v5.6.0 at `a26af69be951a213d495a4c3e4e4022e16d87065`,

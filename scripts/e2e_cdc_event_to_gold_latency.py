@@ -34,8 +34,12 @@ def drain_consumer() -> None:
 
 def run_mart() -> None:
     executable = os.getenv('DATAFORGE_MAGE_BIN', str(ROOT / '.venv/bin/mage'))
+    existing_pythonpath = os.environ.get('PYTHONPATH')
+    pythonpath = str(ROOT) if not existing_pythonpath else str(ROOT) + os.pathsep + existing_pythonpath
     result = subprocess.run([executable, 'run', '.', 'cdc_revenue_mart', '--test'], cwd=ROOT,
-                            env=os.environ.copy(), capture_output=True, text=True, timeout=180)
+                            env={**os.environ, 'DATAFORGE_DATABASE_URL': SINK_URL,
+                                 'PYTHONPATH': pythonpath},
+                            capture_output=True, text=True, timeout=180)
     if result.returncode:
         raise RuntimeError(f'CDC Gold mart failed: {result.stderr[-1500:]}')
 
@@ -98,7 +102,7 @@ def main() -> int:
                                 'observed_unique_facts': observed_bookings, 'matched_facts': matched_facts,
                                 'gold_paid_bookings': gold[0] if gold else None})
         result = {'result': 'PASS' if all_valid else 'FAIL',
-                  'workload': 'five sequential single-transaction bursts, 20 CDC events each, one complete Gold rebuild per burst',
+                  'workload': f'{rounds} sequential single-transaction bursts, {count} CDC events each, one complete Gold rebuild per burst',
                   'rounds': rounds, 'events_per_round': count, 'total_source_events': len(events),
                   'batch_commit_to_gold_ready_ms': batch_latencies,
                   'round_p50_ms': percentile(batch_latencies, .50),

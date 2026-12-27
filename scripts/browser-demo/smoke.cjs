@@ -49,7 +49,10 @@ async function main() {
     await page.waitForFunction(() => document.querySelector('#result')?.textContent.includes('0 giao dịch mới'))
     assert.equal(await page.locator('#net').innerText(), after)
     assert.match(await page.locator('#result').innerText(), /0 giao dịch mới/)
+    const reloadApi = page.waitForResponse(response => response.url().includes('/api/ledger'))
     await page.reload()
+    await reloadApi
+    await page.waitForFunction(expected => document.querySelector('#net')?.textContent.trim() === expected, after)
     assert.equal(await page.locator('#net').innerText(), after)
 
     const downloadReady = page.waitForEvent('download')

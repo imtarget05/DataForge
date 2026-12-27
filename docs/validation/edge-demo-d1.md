@@ -1,4 +1,4 @@
-# DataForge public edge slice: local D1 verification
+# DataForge public edge slice: D1 verification
 
 The existing Pages preview computed its transaction statuses inside the
 browser. This change adds `functions/api/ledger.js`, a real Pages API backed by
@@ -32,10 +32,21 @@ D1 instance; it does not use Cloudflare account credentials.
 Cloudflare documents [D1 Free limits](https://developers.cloudflare.com/d1/platform/pricing/)
 of 10 databases, 5 million rows read/day, 100,000 rows written/day and 5 GB
 storage. Free reads/writes stop at the limit. [Pages Functions Free requests](https://developers.cloudflare.com/pages/functions/pricing/)
-share the Workers Free 100,000 requests/day quota. The current account lists
-three D1 databases, but its billing plan could not be read with the available
-OAuth scope (the subscription API returned 403). **No remote D1 database or
-Pages Function was created or deployed in this change.** Confirm the account
-is on Workers Free before remote provisioning; otherwise this route cannot
-be presented as guaranteed zero-cost. Keep the current Pages URL labeled as a
-static preview until the live API and database are deployed and verified.
+share the Workers Free 100,000 requests/day quota. The owner confirmed the
+account uses Workers Free after the subscription API returned 403 to the
+available OAuth scope. The remote `dataforge-edge-demo` database is the
+account's fourth D1 database; the production Pages project binds it as
+`DEMO_DB`. A fresh remote query counted 176 USD and 146 EUR synthetic rows.
+Wrangler uploaded the Function bundle and static assets to the existing
+`dataforge-lab-tan` Pages project. The stable
+<https://dataforge-lab-tan.pages.dev/api/ledger?currency=USD&period=14&session=123e4567-e89b-42d3-a456-426614174000>
+returned 88 rows with three pending, one duplicate and one negative amount.
+`EDGE_DEMO_URL=https://dataforge-lab-tan.pages.dev node scripts/edge_demo_smoke.mjs`
+passed validation denial, late-event insertion, replay, session isolation and
+reset. The first public Chrome smoke exposed a timing race in the test after
+page reload, not a lost D1 update; waiting for the API response fixed the
+test, and the full public browser smoke then passed. The test change is
+tracked with this evidence update. Hosted [CI run 52061531107](https://github.com/imtarget05/DataForge/actions/runs/52061531107)
+passed the new `edge-demo-d1` job, public browser, public analytics and ML
+lifecycle jobs. The Python job remains red only at the strict Mage dependency
+audit; its tests and Mage/Gold steps passed.

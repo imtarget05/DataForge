@@ -1,9 +1,8 @@
 # DataForge — Real-time Data & MLOps Platform
 
-[Try DataForge in your browser](https://dataforge-lab-tan.pages.dev/) · Synthetic interactive simulation. The backend and its dependencies run separately.
+[Try the DataForge reconciliation slice](https://dataforge-lab-tan.pages.dev/) · Live Pages API and D1 database with synthetic transactions. The private Mage/Kafka/PostgreSQL platform runs separately.
 
-The [public browser smoke](docs/validation/public-demo-browser.md) verifies late-event reconciliation, replay, CSV and mobile behavior.
-The [no-cost hosting decision](docs/NO_COST_HOSTING_DECISION.md) records why this URL is not yet a full-stack deployment.
+The [public API and browser evidence](docs/validation/edge-demo-d1.md) verifies late-event reconciliation, replay, persistence, CSV and mobile behavior. The [no-cost hosting decision](docs/NO_COST_HOSTING_DECISION.md) records why this URL is not a deployed Mage/CDC stack.
 
 This public source snapshot excludes private history and raw local execution logs. Evidence notes refer to local development revisions. Use only synthetic data and replace example credentials before running services.
 
@@ -103,7 +102,7 @@ The WSGI analytics server and FastAPI surface both expose `POST /v1/predict/dema
 14 consecutive daily labels from the current Gold demand mart, computes the
 next-day feature vector on the server and returns the promoted model's version
 with the prediction. Keep this route and the database private; the public
-Pages demo uses synthetic browser data. See
+Pages uses a separate API+D1 synthetic fixture, not this Gold-backed model. See
 [`docs/validation/data-08-demand-model.md`](docs/validation/data-08-demand-model.md)
 for the exact contract and test boundary.
 

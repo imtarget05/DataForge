@@ -3,7 +3,8 @@
 This supplements the bounded local evidence in [DATA-19](data-19-spark.md) and
 [DATA-20](data-20-debezium.md). DATA-19 was rerun on isolated local
 Spark/Kafka/PostgreSQL fixtures on 27 Dec 2026; see its page for the current
-result. The DATA-20 Debezium result below remains historical.
+result. DATA-20 also has a new isolated Debezium source/WAL/replay run; see
+its page. The retained-topic result below remains historical.
 
 ## Verified on the recorded single-partition fixtures
 
@@ -16,6 +17,9 @@ result. The DATA-20 Debezium result below remains historical.
   positive LSNs, Kafka tombstone handling, schema v1/v2 normalization, replay
   from a second checkpoint and stable canonical state. See
   `data-20-debezium.md`.
+- A fresh disposable DATA-20 source on 27 Dec verified snapshot, source-schema
+  v1/v2 transition, positive WAL LSNs, tombstone, replay idempotence and
+  repeatable Mage Gold without reading the pre-existing source topic.
 - The Spark run contract also has mock-only tests for earliest offsets,
   fail-on-data-loss, bounded available-now offsets, partition ordering and
   withholding the batch marker after a sink failure. These tests do not run
@@ -28,8 +32,8 @@ result. The DATA-20 Debezium result below remains historical.
   a broader late-event matrix, production-like throughput, concurrent workers
   and repeated independent multi-partition JVM restart evidence.
 - DATA-20 does not cover every compatible/incompatible source-schema change.
-  Removed-column, non-null default, incompatible type-change alerting, fresh
-  independent source provenance and broader partition/recovery cases remain
-  open.
+  Removed-column, non-null default, incompatible type-change alerting and
+  broader partition/recovery cases remain open. Fresh independent source
+  provenance is now covered for the bounded fixture.
 - The current DATA-19 runs are bounded synthetic evidence, not production
-  RTO/RPO or source-safety evidence. DATA-20 was not rerun here.
+  RTO/RPO or production source-safety evidence.

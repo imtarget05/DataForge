@@ -1,13 +1,9 @@
 # DATA-20 — local Debezium replay
 
-> **Current execution restriction (2026-12-22):** The commands and runtime
-> results below are historical evidence only. Do not execute them in the
-> current session. The user prohibited rehearsal reruns and any create, delete,
-> stop, or change of Docker/stack resources. Source database records and broker
-> contents must not be read/exported unless source identity and synthetic-data
-> safety are independently verified; they are not verified for a new run here.
-> No volume may be copied or mounted. Only read-only readiness checks are
-> allowed, and no new software may be installed or downloaded.
+> **Evidence scope:** The 22 Dec runs below read an existing topic and remain
+> historical. The 27 Dec run at the end creates its own database, connector,
+> Kafka topic, replication slot and warehouse schema with synthetic records;
+> it does not read the existing source topic or source table.
 
 Use the Java, Python and connector setup in [DATA-19](data-19-spark.md) and the running local Compose services.
 
@@ -38,3 +34,29 @@ These tests cover known booking-image normalization/rejection and the pipeline
 run ledger migration using mocked database connections. They did not connect
 to PostgreSQL or Kafka, read any source records, run Spark/Debezium, or mutate
 Docker resources; DATA-20's live CDC acceptance remains historical evidence.
+
+## Fresh isolated source and replay, 27 Dec 2026
+
+`scripts/e2e_isolated_debezium.py` created a randomly named source PostgreSQL
+database, Debezium connector and slot, Kafka topic, and warehouse schema. It
+inserted only synthetic fixture rows. The initial connector snapshot carried
+two v1 rows. After the snapshot reached the isolated sink, the script added
+the source `currency_code` column, then updated one USD row, inserted an EUR
+row, and deleted the other USD row. Spark's available-now stream processed the
+fresh WAL. Checks found `r`, `u`, `c`, `d` and tombstone operations, positive
+LSNs on the non-snapshot mutations, six unique raw positions, no quarantines,
+and exact final canonical values. Replaying from a second checkpoint into the
+same sink left all rows and raw coordinates unchanged. Mage Gold published two
+currency groups and repeated publication was stable.
+
+The final command exited 0. An intermediate rerun found a cleanup race: the
+connector had been removed but PostgreSQL still retained its inactive
+replication slot, blocking database removal. The harness now waits for the
+slot to become inactive and drops it before dropping the database. Final local
+log `/tmp/dataforge-isolated-debezium-20261227-final.log` has SHA-256
+`984d51b2733f471bfe8f26f2ca01ed45aa16e570fb6205931ed207a555371314`.
+Post-run read-only checks found zero `df-drill-` connectors, `dfdrill` topics,
+`df_drill_` databases, replication slots and warehouse schemas. This proves
+fresh synthetic WAL provenance and bounded replay on one local connector and
+partition. It does not prove incompatible schema alerting, multi-host recovery,
+production CDC safety or production RTO/RPO.

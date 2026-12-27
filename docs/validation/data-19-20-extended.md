@@ -19,7 +19,8 @@ its page. The retained-topic result below remains historical.
   `data-20-debezium.md`.
 - A fresh disposable DATA-20 source on 27 Dec verified snapshot, source-schema
   v1/v2 transition, positive WAL LSNs, tombstone, replay idempotence and
-  repeatable Mage Gold without reading the pre-existing source topic.
+  repeatable Mage Gold without reading the pre-existing source topic. A second
+  run quarantined an unexpected source column without changing Gold.
 - The Spark run contract also has mock-only tests for earliest offsets,
   fail-on-data-loss, bounded available-now offsets, partition ordering and
   withholding the batch marker after a sink failure. These tests do not run

@@ -55,8 +55,18 @@ replication slot, blocking database removal. The harness now waits for the
 slot to become inactive and drops it before dropping the database. Final local
 log `/tmp/dataforge-isolated-debezium-20261227-final.log` has SHA-256
 `984d51b2733f471bfe8f26f2ca01ed45aa16e570fb6205931ed207a555371314`.
+
+An additional isolated run altered the source with an unexpected
+`upstream_note` column and inserted a seventh event. The consumer retained the
+new raw coordinate, quarantined it as `additional_properties_not_allowed`,
+kept canonical and Gold unchanged, and a second checkpoint replay still had
+seven unique raw coordinates and one quarantine. The command exited 0 and
+cleaned all temporary resources. Log:
+`/tmp/dataforge-isolated-debezium-20261227-incompatible.log`, SHA-256
+`fded665a26020a3a4f9a951fc91b009c012106dee886d88ca9a75ed58a848a03`.
 Post-run read-only checks found zero `df-drill-` connectors, `dfdrill` topics,
 `df_drill_` databases, replication slots and warehouse schemas. This proves
-fresh synthetic WAL provenance and bounded replay on one local connector and
-partition. It does not prove incompatible schema alerting, multi-host recovery,
+fresh synthetic WAL provenance, bounded replay and rejection of one unexpected
+source column on one local connector and partition. It does not prove alert
+delivery for incompatible schemas, multi-host recovery,
 production CDC safety or production RTO/RPO.

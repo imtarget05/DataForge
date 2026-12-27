@@ -28,7 +28,8 @@ production throughput claim.
 The [isolated Debezium drill](docs/validation/data-20-debezium.md) creates a
 disposable synthetic source database and connector, checks fresh snapshot/WAL
 delivery through Spark, and verifies checkpoint replay and Mage Gold without
-reading the shared source history.
+reading the shared source history. An unexpected source column is quarantined
+while published Gold remains unchanged.
 
 ## Local run
 

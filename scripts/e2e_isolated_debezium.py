@@ -165,8 +165,28 @@ def main(tmp):
                          ('2026-01-08','USD',1,150)]
         snapshot = gold(dsn, expected_gold)
         assert snapshot == gold(dsn, expected_gold)
-        print('PASS isolated Debezium snapshot/WAL/schema/replay/Gold',
-              {'raw':before[3][0], 'facts':snapshot['facts'][0],
+
+        with closing(psycopg2.connect(source_dsn(database))) as db, db, db.cursor() as cursor:
+            cursor.execute('ALTER TABLE public.booking_events ADD COLUMN upstream_note text')
+            cursor.execute('''INSERT INTO public.booking_events
+                (event_id,booking_id,event_type,amount_cents,currency_code,event_time,upstream_note)
+                VALUES ('d','d','paid',400,'EUR','2026-01-08T00:00:00Z','unreviewed')''')
+
+        def incompatible_quarantined():
+            run(spark, BROKER, topic, dsn, first)
+            rows, operations, quarantine, positions = sink_state(dsn, topic)
+            return (rows == expected and len(operations) == 7 and
+                    quarantine == 1 and positions == (7, 7))
+
+        wait_for(incompatible_quarantined, 'unexpected source field was not quarantined')
+        with closing(psycopg2.connect(dsn)) as db, db.cursor() as cursor:
+            cursor.execute('SELECT reason FROM cdc_quarantine_events')
+            assert cursor.fetchall() == [('additional_properties_not_allowed',)]
+        run(spark, BROKER, topic, dsn, Path(tmp) / 'replay')
+        assert sink_state(dsn, topic)[3] == (7, 7)
+        assert snapshot == gold(dsn, expected_gold)
+        print('PASS isolated Debezium snapshot/WAL/schema/replay/quarantine/Gold',
+              {'raw':7, 'quarantine':1, 'facts':snapshot['facts'][0],
                'gold':snapshot['gold'][0]}, flush=True)
     finally:
         def remove_connector():

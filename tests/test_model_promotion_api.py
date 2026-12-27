@@ -55,6 +55,46 @@ class ModelPromotionApiTests(unittest.TestCase):
         self.assertEqual(body, {'error': 'unauthorized'})
         lookup.assert_not_called()
 
+    def test_reviewer_token_mapping_binds_server_identity_and_disables_admin_fallback(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            artifacts = Path(temporary)
+            _candidate, report_ref = self.candidate_file(artifacts)
+            body = {'run_id': 'candidate-run-1', 'expected_current_alias': '8',
+                    'acceptance_report_ref': report_ref}
+            settings = {
+                'DATAFORGE_ARTIFACTS_DIR': str(artifacts),
+                'DATAFORGE_MODEL_ADMIN_TOKEN': 'admin-only-token-123',
+                'DATAFORGE_MODEL_ADMIN_IDENTITY': 'shared-operator',
+                'DATAFORGE_MODEL_REVIEWER_TOKENS': json.dumps({
+                    'reviewer-a@example.test': 'reviewer-secret-12345',
+                    'reviewer-b@example.test': 'reviewer-secret-67890'}),
+            }
+            with patch.dict('os.environ', settings, clear=True), \
+                    patch('retraining.promote_candidate', return_value={
+                        'status': 'promoted', 'candidate_version': 9}) as promote:
+                status, result = self.call(body, token='admin-only-token-123')
+                self.assertEqual((status, result),
+                                 ('401 Unauthorized', {'error': 'unauthorized'}))
+                promote.assert_not_called()
+                status, result = self.call(body, token='reviewer-secret-67890')
+                self.assertEqual(status, '200 OK')
+                self.assertEqual(result['status'], 'promoted')
+                self.assertEqual(promote.call_args.args[1], 'reviewer-b@example.test')
+
+    def test_invalid_reviewer_mapping_fails_closed(self):
+        body = {'run_id': 'candidate-run-1', 'expected_current_alias': '8',
+                'acceptance_report_ref': 'sha256:' + 'a' * 64}
+        for mapping in ('not-json', '{}', json.dumps({'a': 'same-token-12345678',
+                                                     'b': 'same-token-12345678'})):
+            with self.subTest(mapping=mapping), patch.dict('os.environ', {
+                    'DATAFORGE_MODEL_ADMIN_TOKEN': 'admin-only-token-123',
+                    'DATAFORGE_MODEL_REVIEWER_TOKENS': mapping}, clear=True), \
+                    patch('analytics_server._promotion_candidate_for_run') as lookup:
+                status, result = self.call(body, token='admin-only-token-123')
+                self.assertEqual((status, result),
+                                 ('401 Unauthorized', {'error': 'unauthorized'}))
+                lookup.assert_not_called()
+
     def test_analytics_token_cannot_replace_missing_or_equal_admin_token(self):
         body = {'run_id': 'candidate-run-1', 'expected_current_alias': '8',
                 'acceptance_report_ref': 'sha256:' + 'a' * 64}

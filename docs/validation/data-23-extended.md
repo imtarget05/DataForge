@@ -30,12 +30,21 @@ they do not establish real-world forecast quality or production identity.
   [51913274440](https://github.com/imtarget05/DataForge/actions/runs/51913274440)
   passed the `ml-lifecycle` job with this case. This is negative quality-gate
   evidence, not a deployment E2E or production-data evidence.
+- An optional server-side `DATAFORGE_MODEL_REVIEWER_TOKENS` JSON object maps
+  reviewer identities to unique bearer tokens for the promotion endpoint.
+  When configured, the legacy shared admin token cannot promote. Invalid or
+  duplicate mappings fail closed before candidate lookup. Focused API tests
+  verify a second reviewer's identity reaches the promotion audit path and
+  that the shared admin token is denied. The mapping must live in a private
+  environment/secret store, never in the repository or a public demo. This is
+  token-to-identity binding, not evidence that a real person reviewed a model.
 
 ## Still open
 
-- Approval identity is a locally configured synthetic admin identity. External
-  identity integration, operator membership governance, rotation and
-  revocation remain unverified.
+- Approval identity remains locally configured (shared admin in legacy mode,
+  per-reviewer token in the optional mode). External identity integration,
+  operator membership governance, rotation, revocation and real human review
+  remain unverified.
 - The recorded independent-process comparison covers one input per version;
   arbitrary-input parity, process-restart behavior under load and cluster
   rollout/rollback are not proven.

@@ -303,6 +303,31 @@ def _model_admin_authorized(environ: dict) -> bool:
             hmac.compare_digest(supplied, f'Bearer {token}'))
 
 
+def _model_reviewer_identity(environ: dict, configured: str) -> str | None:
+    """Resolve a reviewer from server-side token mapping; reject bad config closed."""
+    try:
+        reviewers = json.loads(configured)
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(reviewers, dict) or not reviewers or len(reviewers) > 50:
+        return None
+    tokens = list(reviewers.values())
+    if (any(not isinstance(identity, str) or not identity.strip() or
+            identity != identity.strip() or len(identity) > 120 or
+            any(unicodedata.category(char) == 'Cc' for char in identity)
+            for identity in reviewers) or
+            any(not isinstance(token, str) or len(token) < 16 or
+                token != token.strip() or token == TOKEN or
+                token == os.getenv('DATAFORGE_MODEL_ADMIN_TOKEN', '')
+                for token in tokens) or len(set(tokens)) != len(tokens)):
+        return None
+    supplied = environ.get('HTTP_AUTHORIZATION', '')
+    for identity, token in reviewers.items():
+        if hmac.compare_digest(supplied, f'Bearer {token}'):
+            return identity
+    return None
+
+
 def _forecast_manifest_path() -> Path:
     """Resolve serving state inside the configured, independently scoped artifact directory."""
     artifacts_dir = Path(os.environ.get(
@@ -2075,15 +2100,23 @@ $('portfolio-dataset').addEventListener('change',loadPortfolio);
         return [body]
     promote_match = re.fullmatch(r'/v1/models/([A-Za-z0-9_-]+)/promote', path)
     if promote_match and environ.get('REQUEST_METHOD') == 'POST':
-        if not _model_admin_authorized(environ):
-            start_response('401 Unauthorized', [('Content-Type', 'application/json'),
-                                                 ('WWW-Authenticate', 'Bearer')])
-            return [b'{"error":"unauthorized"}']
-        approved_by = os.getenv('DATAFORGE_MODEL_ADMIN_IDENTITY', '').strip()
-        if not approved_by or len(approved_by) > 120 or any(
-                unicodedata.category(char) == 'Cc' for char in approved_by):
-            start_response('503 Service Unavailable', [('Content-Type', 'application/json')])
-            return [b'{"error":"promotion_unavailable"}']
+        reviewer_config = os.getenv('DATAFORGE_MODEL_REVIEWER_TOKENS')
+        if reviewer_config is not None:
+            approved_by = _model_reviewer_identity(environ, reviewer_config)
+            if approved_by is None:
+                start_response('401 Unauthorized', [('Content-Type', 'application/json'),
+                                                     ('WWW-Authenticate', 'Bearer')])
+                return [b'{"error":"unauthorized"}']
+        else:
+            if not _model_admin_authorized(environ):
+                start_response('401 Unauthorized', [('Content-Type', 'application/json'),
+                                                     ('WWW-Authenticate', 'Bearer')])
+                return [b'{"error":"unauthorized"}']
+            approved_by = os.getenv('DATAFORGE_MODEL_ADMIN_IDENTITY', '').strip()
+            if not approved_by or len(approved_by) > 120 or any(
+                    unicodedata.category(char) == 'Cc' for char in approved_by):
+                start_response('503 Service Unavailable', [('Content-Type', 'application/json')])
+                return [b'{"error":"promotion_unavailable"}']
         from retraining import PromotionCommitError, promote_candidate
         try:
             length = int(environ.get('CONTENT_LENGTH') or '0')

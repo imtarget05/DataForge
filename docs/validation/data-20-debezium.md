@@ -78,7 +78,9 @@ task after snapshot and WAL reconciliation. The next incompatible-schema WAL
 event still reached the sink quarantine; checkpoint replay left seven unique
 raw coordinates, one quarantine and unchanged Gold. The end-to-end command
 exited 0. Local log:
-`/tmp/dataforge-isolated-debezium-connector-restart-20261227-rerun.log`.
+`/tmp/dataforge-isolated-debezium-restart-ack-20261227.log`. The harness
+asserted Kafka Connect returned HTTP 202 with this connector's name before
+checking the subsequent WAL result.
 This tests connector/task restart on one local Connect worker, not a worker-host
 failure or multi-host offset recovery.
 

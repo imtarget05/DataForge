@@ -173,7 +173,12 @@ def main(tmp):
         # Restart only this disposable connector and its task. The next WAL
         # event must still arrive; source offsets cannot be inferred from a
         # RUNNING status alone.
-        api('/connectors/' + connector + '/restart?includeTasks=true&onlyFailed=false', 'POST')
+        restart = Request(CONNECT + '/connectors/' + connector +
+                          '/restart?includeTasks=true&onlyFailed=false', method='POST')
+        with urlopen(restart, timeout=15) as response:
+            assert response.status == 202, 'connector/task restart was not accepted'
+            restart_state = json.load(response)
+        assert restart_state['name'] == connector
         wait_for(lambda: api('/connectors/' + connector + '/status')['connector']['state'] == 'RUNNING'
                  and all(task['state'] == 'RUNNING' for task in
                          api('/connectors/' + connector + '/status')['tasks']),

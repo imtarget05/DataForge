@@ -1,6 +1,6 @@
 # Codex instructions — DataForge
 
-DataForge is the portfolio data engineering project extending Mage AI. The shared specification is [`../specifications/Enterprise_Portfolio_Spec/`](../specifications/Enterprise_Portfolio_Spec/). Read its `README.md`, `AGENTS.md`, and relevant numbered docs before implementation; use `10_TRACEABILITY.md` and `11_BACKLOG.md` for current status and next work.
+DataForge is the portfolio data engineering project extending Mage AI. This standalone public repo does not include the historical shared `specifications/` workspace. Read this repo's `README.md`, [candidate walkthrough](docs/G12_WALKTHROUGH.md), and relevant `docs/` evidence before implementation. Reconcile any separately supplied original spec with current code and CI before treating its traceability or backlog as current.
 
 ## Scope and architecture
 - Preserve Mage AI as the pipeline and scheduler platform. Keep `.upstream/mage-ai` separate; use supported Mage blocks/connectors and document any local compatibility adaptations.
@@ -19,7 +19,7 @@ DataForge is the portfolio data engineering project extending Mage AI. The share
 Separate Mage functionality from original contracts, CDC handling, quality, marts, and ML lifecycle work. Retain reproducible evidence and the limitations needed to explain the pipeline and debug replays personally.
 
 ## Local AWS API evaluation
-If DataForge code actually calls AWS APIs, follow [`../specifications/AWS_EMULATOR_LOCAL_EVALUATION.md`](../specifications/AWS_EMULATOR_LOCAL_EVALUATION.md): inventory concrete operations/resources and check pinned emulator/evaluation-suite fidelity before local contract tests with synthetic data, loopback endpoints, dummy credentials, ephemeral state, and telemetry off. Do not treat MinIO as AWS Emulator evidence. If DataForge has no AWS API calls, record `NOT_APPLICABLE`; do not add an AWS integration for this test. Emulator tests do not prove IAM/security, persistence across restart, production AWS behavior, or load capacity. Never use real AWS credentials/endpoints.
+If DataForge code actually calls AWS APIs, inventory concrete operations/resources and check pinned emulator/evaluation-suite fidelity before local contract tests with synthetic data, loopback endpoints, dummy credentials, ephemeral state, and telemetry off. Do not treat MinIO as AWS Emulator evidence. If DataForge has no AWS API calls, record `NOT_APPLICABLE`; do not add an AWS integration for this test. Emulator tests do not prove IAM/security, persistence across restart, production AWS behavior, or load capacity. Never use real AWS credentials/endpoints.
 
 ## Public CV demo deployment
-Follow [`../specifications/CLOUD_DEMO_DEPLOYMENT.md`](../specifications/CLOUD_DEMO_DEPLOYMENT.md). Evaluate Mage/Kafka/Debezium/Spark service count, storage, persistent state, scheduled execution and monthly cost before selecting Render plans. Keep Mage, Kafka, MLflow, registries and databases private; expose only an authenticated or read-only analytics demo. Do not claim live CDC/scheduling unless it passes on the deployed URL with real runtime evidence.
+Follow the [no-cost hosting decision](docs/NO_COST_HOSTING_DECISION.md). Evaluate Mage/Kafka/Debezium/Spark service count, storage, persistent state, scheduled execution and monthly cost before selecting Render plans. Keep Mage, Kafka, MLflow, registries and databases private; expose only an authenticated or read-only analytics demo. Do not claim live CDC/scheduling unless it passes on the deployed URL with real runtime evidence.

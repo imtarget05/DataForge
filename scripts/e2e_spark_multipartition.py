@@ -1,6 +1,8 @@
 """Isolated four-partition Spark CDC parity with late and mixed-currency events."""
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import uuid
 from contextlib import closing
@@ -14,6 +16,35 @@ from scripts.cdc_consumer import ensure_quarantine_schema
 from scripts.e2e_gold_fastapi import setting
 from scripts.e2e_spark_cdc import BROKER, gold
 from scripts.spark_cdc import run, session
+
+
+def interrupt_after_final_partition_batch():
+    from scripts import spark_cdc
+
+    spark = session()
+    gateway = spark.sparkContext._gateway.proc
+    if gateway is None or gateway.poll() is not None:
+        raise RuntimeError('no private Spark JVM')
+    persist = spark_cdc.persist
+    processed = 0
+
+    def interrupt(db, record):
+        nonlocal processed
+        persist(db, record)
+        processed += 1
+        if processed == 6:
+            gateway.kill()
+            raise RuntimeError('stop multi-partition iterator after JVM exit')
+
+    spark_cdc.persist = interrupt
+    try:
+        run(spark, BROKER, os.environ['SPARK_CDC_TOPIC'],
+            os.environ['SPARK_WAREHOUSE_DSN'], os.environ['SPARK_CHECKPOINT'])
+    except Exception:
+        if processed == 6 and gateway.wait(timeout=10) == -9:
+            os._exit(73)
+        raise
+    raise RuntimeError('fault injection missed')
 
 
 def envelope(index, *, op='c', amount=100, day='08'):
@@ -98,7 +129,24 @@ def main(tmp):
             producer.send(topic, partition=2, value=b'bad-json')
             producer.flush()
 
-        run(spark, BROKER, topic, stream, checkpoint)
+        env = dict(os.environ,
+                    SPARK_CDC_TOPIC=topic,
+                    SPARK_WAREHOUSE_DSN=stream,
+                    SPARK_CHECKPOINT=str(checkpoint))
+        for key in ('PYSPARK_GATEWAY_PORT', 'PYSPARK_GATEWAY_SECRET'):
+            env.pop(key, None)
+        fault = subprocess.run([sys.executable, '-c',
+            'from scripts.e2e_spark_multipartition import '
+            'interrupt_after_final_partition_batch; '
+            'interrupt_after_final_partition_batch()'], env=env, timeout=180)
+        assert fault.returncode == 73, fault.returncode
+        assert not (checkpoint / 'commits' / '1').exists()
+        with closing(psycopg2.connect(stream)) as db, db.cursor() as cursor:
+            cursor.execute('SELECT count(*) FROM raw_cdc_events')
+            assert cursor.fetchone() == (4006,)
+        print('JVM interrupted after six final-partition records before checkpoint commit',
+              flush=True)
+
         run(spark, BROKER, topic, batch)
         verify(stream, final=True)
         verify(batch, final=True)

@@ -1,0 +1,48 @@
+{
+  "branch": "feature/batch-cdc-parity-evidence",
+  "base_sha": "87ba81bb75c4bef11fb716666231ec0d16f8e28a",
+  "qa_date": "2027-01-02",
+  "classification": "isolated local synthetic lab; not product-ready",
+  "command": "SPARK_LOCAL_IP=127.0.0.1 PYSPARK_SUBMIT_ARGS='--driver-class-path /Users/mainguyenbinhtan/.ivy2/jars/* pyspark-shell' SPARK_KAFKA_CONNECTOR_JAR=\"$HOME/.ivy2/jars/org.apache.spark_spark-sql-kafka-0-10_2.12-3.5.6.jar\" /tmp/dataforge-quality-venv/bin/python -m scripts.e2e_spark_multipartition",
+  "runtime": {
+    "python": "3.12",
+    "pyspark": "3.5.6",
+    "java": "OpenJDK 17",
+    "kafka": "local DataForge Compose Kafka 4.4.0",
+    "postgresql": "local DataForge Compose PostgreSQL 16",
+    "connector": "org.apache.spark_spark-sql-kafka-0-10_2.12-3.5.6",
+    "synthetic_topic_partitions": 4
+  },
+  "result": {
+    "exit_code": 0,
+    "initial_stream_reconciled": true,
+    "jvm_interruption": "six final-partition records persisted; JVM exit -9; checkpoint batch 1 absent",
+    "resume_stream_reconciled": true,
+    "stream_raw_coordinates": 4006,
+    "batch_raw_coordinates": 4006,
+    "stream_quarantine": [
+      "invalid_json_payload",
+      "source_partition_order_ambiguous"
+    ],
+    "batch_quarantine": [
+      "invalid_json_payload",
+      "source_partition_order_ambiguous"
+    ],
+    "facts": {
+      "count": 3999,
+      "fingerprint": "92de35e9f3a0f836b5036401c009cabf"
+    },
+    "gold": {
+      "count": 4,
+      "fingerprint": "3071a3267c1ce6f40f9d7ac762560659"
+    },
+    "stream_batch_gold_parity": true
+  },
+  "limitations": [
+    "bounded synthetic local data",
+    "single local Kafka broker",
+    "no concurrent workers",
+    "no production throughput or scale claim",
+    "no external Debezium source"
+  ]
+}

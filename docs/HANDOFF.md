@@ -3,7 +3,8 @@
 - Repository: <https://github.com/imtarget05/DataForge>
 - Base SHA: `87ba81bb75c4bef11fb716666231ec0d16f8e28a`
 - Work branch: `feature/batch-cdc-parity-evidence`
-- Commit: not created
+- Checkpoint commit: `1f8c5abe9e7b82d989a8f6e9e35400a06ebda45b` (local only)
+- PR: not created
 - Open issues/PRs: none found during the session audit
 - Scope completed: case-study, interview, and handoff documentation; no
   application source was changed because the repository already contains

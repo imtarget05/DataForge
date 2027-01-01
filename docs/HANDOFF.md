@@ -3,9 +3,10 @@
 - Repository: <https://github.com/imtarget05/DataForge>
 - Base SHA: `87ba81bb75c4bef11fb716666231ec0d16f8e28a`
 - Work branch: `feature/batch-cdc-parity-evidence`
-- Checkpoint commit: `1f8c5abe9e7b82d989a8f6e9e35400a06ebda45b` (local only)
+- Implementation commit: `1f8c5abe9e7b82d989a8f6e9e35400a06ebda45b` (local only)
+- QA checkpoint commit: `42aedbafa551901b105ec66c6396be7cd3abab53` (local only)
 - PR: not created
-- Open issues/PRs: none found during the session audit
+- Open issues/PRs: none found by GitHub CLI at the session audit
 - Scope completed: case-study, interview, and handoff documentation; no
   application source was changed because the repository already contains
   the replay, quarantine, currency-grain Gold, and multi-partition evidence
@@ -29,9 +30,18 @@ pytest -q tests/test_cdc_quality_gate.py tests/test_spark_cdc_contract.py tests/
 
 The attempted additional schema-version/aggregation collection
 (`pytest -q tests/test_quality_and_aggregation.py ...`) was blocked because
-`mage_ai` is missing in the isolated environment. The schema-drift
-quarantine/replay evidence in DATA-20 is historical (27 Dec 2026), not
-re-executed at this checkout.
+`mage_ai` was missing from the original isolated environment. It was
+subsequently resolved by creating Python 3.12 `/tmp/dataforge-quality-venv`
+and installing the declared `requirements.txt` only:
+
+```text
+/tmp/dataforge-quality-venv/bin/python -m unittest tests.test_quality_and_aggregation
+Ran 45 tests in 0.311s
+OK
+```
+
+The schema-drift quarantine/replay evidence in DATA-20 is historical
+(27 Dec 2026), not re-executed at this checkout.
 
 The exact historical multi-partition and JVM-interruption commands/results
 remain in [`validation/data-19-spark.md`](validation/data-19-spark.md). They

@@ -8,6 +8,15 @@ The [public API and browser evidence](docs/validation/edge-demo-d1.md) verifies 
 
 This public source snapshot excludes private history and raw local execution logs. Evidence notes refer to local development revisions. Use only synthetic data and replace example credentials before running services.
 
+## Data engineering case study
+
+The differentiated engineering case is **replay-safe booking CDC with batch
+parity and currency-grain Gold**, not a generic streaming demo. The [case
+study](docs/CASE_STUDY.md) summarizes its architecture, decisions, evidence,
+and limits; the [interview guide](docs/INTERVIEW.md) and
+[handoff](docs/HANDOFF.md) record reproducible checks and current contribution
+scope.
+
 DataForge extends Mage OSS for reproducible transport and commerce analytics. Its local extensions cover batch and CDC quality gates, booking-grain facts and currency-safe Gold marts, authenticated BI, forecast tracking/serving/rollback, a versioned booking-history feature endpoint, explainable fraud-risk baseline and declared lineage API. Synthetic data is used; the forecast and fraud flows do not establish production model quality.
 
 A separate [synthetic portfolio star-schema builder](docs/validation/data-warehouse-portfolio-marts.md)
